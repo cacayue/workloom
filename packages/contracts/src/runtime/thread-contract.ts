@@ -31,10 +31,14 @@ import {
   type RegisterDelegationDeliverablesResult,
 } from "./delegation.ts";
 import {
+  memberAccessResponseSchema,
   memberDetailResponseSchema,
   memberDirectoryResponseSchema,
+  memberReuseEligibilitySchema,
+  type MemberAccessResponse,
   type MemberDetailResponse,
   type MemberDirectoryResponse,
+  type MemberReuseEligibility,
 } from "./member-projection.ts";
 import { executionMentionsSchema } from "./execution-presets.ts";
 import { promptFragmentsSchema, validatePromptFragmentsConsistency } from "./prompt-fragments.ts";
@@ -289,9 +293,14 @@ const listMembersInput = z.object({
   query: z.object({
     includeTerminal: z.enum(["true", "false"]).exactOptional(),
     childThreadId: nonBlank.exactOptional(),
+    accessOnly: z.literal("true").exactOptional(),
   }).exactOptional(),
 });
-const readMemberDetailInput = z.object({ params: params.extend({ childThreadId: nonBlank }) });
+const memberParams = params.extend({ childThreadId: nonBlank });
+const memberInput = z.object({ params: memberParams });
+const readMemberAccessInput = memberInput.extend({
+  query: z.object({ delegationId: nonBlank.exactOptional() }).exactOptional(),
+});
 const resolveTargetBodySchema = targetResolutionInputSchema.omit({ preset: true }).extend({
   projectId: nonBlank.nullable().exactOptional(),
 });
@@ -347,7 +356,9 @@ export const threadsContract: {
   readonly respondProposal: ThreadProcedure<z.infer<typeof respondProposalInput>, ProposalResponseRecord, ConflictErrors>;
   readonly listDelegations: ThreadProcedure<z.infer<typeof listDelegationsInput>, DelegationListResponse>;
   readonly listMembers: ThreadProcedure<z.infer<typeof listMembersInput>, MemberDirectoryResponse>;
-  readonly readMemberDetail: ThreadProcedure<z.infer<typeof readMemberDetailInput>, MemberDetailResponse>;
+  readonly readMemberDetail: ThreadProcedure<z.infer<typeof memberInput>, MemberDetailResponse>;
+  readonly readMemberAccess: ThreadProcedure<z.infer<typeof readMemberAccessInput>, MemberAccessResponse>;
+  readonly checkMemberReuse: ThreadProcedure<z.infer<typeof memberInput>, MemberReuseEligibility>;
   readonly readDelegationResult: ThreadProcedure<z.infer<typeof readDelegationResultInput>, DelegationResultView>;
   readonly cancelDelegation: ThreadProcedure<z.infer<typeof cancelDelegationInput>, CancelDelegationResult, ConflictErrors>;
   readonly interruptDelegation: ThreadProcedure<z.infer<typeof interruptDelegationInput>, InterruptDelegationResult, ConflictErrors>;
@@ -395,7 +406,9 @@ export const threadsContract: {
   respondProposal: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/board/proposals/{blockId}/respond" }).input(respondProposalInput).output(proposalResponseRecordSchema),
   listDelegations: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/delegations" }).input(listDelegationsInput).output(delegationListResponseSchema),
   listMembers: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/members" }).input(listMembersInput).output(memberDirectoryResponseSchema),
-  readMemberDetail: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/members/{childThreadId}" }).input(readMemberDetailInput).output(memberDetailResponseSchema),
+  readMemberDetail: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/members/{childThreadId}" }).input(memberInput).output(memberDetailResponseSchema),
+  readMemberAccess: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/members/{childThreadId}/access" }).input(readMemberAccessInput).output(memberAccessResponseSchema),
+  checkMemberReuse: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/members/{childThreadId}/reuse" }).input(memberInput).output(memberReuseEligibilitySchema),
   readDelegationResult: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/delegations/{delegationId}/result" }).input(readDelegationResultInput).output(delegationResultViewSchema),
   cancelDelegation: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/delegations/{delegationId}/cancel" }).input(cancelDelegationInput).output(cancelDelegationResultSchema),
   interruptDelegation: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/delegations/{delegationId}/interrupt" }).input(interruptDelegationInput).output(interruptDelegationResultSchema),

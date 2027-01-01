@@ -148,7 +148,7 @@ export function InspectorPanel({
       aria-modal={(open && modal) || undefined}
       aria-label={t("inspectorPanelLabel")}
       style={{ width: open ? width : 0, height: overlayHeight }}
-      className="motion-width relative z-10 flex min-h-0 max-w-full shrink-0 flex-col overflow-clip max-lg:absolute max-lg:inset-y-0 max-lg:right-0"
+      className={cn("relative z-10 flex min-h-0 max-w-full shrink-0 flex-col overflow-clip max-lg:absolute max-lg:inset-y-0 max-lg:right-0", !activeMemberVisible && "motion-width")}
     >
       <div
         className="workspace-inspector relative flex min-h-0 flex-1 flex-col border-l border-hairline bg-surface"

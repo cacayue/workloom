@@ -182,6 +182,10 @@ Host 以原 Run 的已授权项目、worktree 和分支为边界。预期提交�
 
 普通提问会排队唤醒父线程；答复或撤回会撤销尚未发出的通知。父 Agent 从 `agent_ps` 读取 handle、boundRunId、attemptId、requestId，用 `agent_answer` 提交 answers（每项为问题 id 与 values 数组）。审批和敏感输入交给用户，从所属子线程走原答复接口。托管子级不接受整会话或永久授权。派发时为只读的成员即使收到驱动审批请求，也只能从驱动提供的拒绝、取消中选择。待办展示和锁内答复校验使用同一份决定列表。通知不代表任务结算，查看待办不会核销结果。
 
+### 成员阅读与续发资格
+
+`readMemberAccess` 在父子授权后读取当前绑定；指定委派不存在或绑定到其他成员时返回 `Thread:NotFound`。只读目录 `listMembers?accessOnly=true` 与它共用[任务摘要投影](../persistence/runtime/member-projection.ts)，不组装运行、尝试或更正，不探测工作目录或 Provider。目录保留原有的不可读成员标记，调用方须据此过滤。已授权摘要的 `reuse.canFollowUp: false` 表示尚未检查；所选成员的续发资格单独调用 `checkMemberReuse`，发送时仍由 Host 重新核验。
+
 ## 不能破坏的约束
 
 取消投递 ACK 不是原生终态。ACK 后活跃 Run 仍显示 requested；重启清场另记 hostRestart。已确认正文和部分检查点由 Host 独立持久化，重连用本地快照和同一业务游标。只有执行恢复、授权迁移或显式补缺可以查询原生记录，见 [ADR 0036](../../../../docs/decisions/0036-conversation-records.md)。重启处置见 [ADR 0013](../../../../docs/decisions/0013-t3-restart-recovery-and-process-cleanup.md)。

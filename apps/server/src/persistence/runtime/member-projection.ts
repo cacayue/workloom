@@ -35,6 +35,27 @@ type DelegationRow = typeof delegations.$inferSelect;
 type ThreadRow = typeof threads.$inferSelect;
 type RunRow = typeof runs.$inferSelect;
 
+const memberTaskColumns = {
+  id: delegations.id,
+  shortHandle: delegations.shortHandle,
+  parentRunId: delegations.parentRunId,
+  followUpInputId: delegations.followUpInputId,
+  boundRunId: delegations.boundRunId,
+  boundAttemptId: delegations.boundAttemptId,
+  role: delegations.role,
+  title: delegations.title,
+  status: delegations.status,
+  requestedTargetJson: delegations.requestedTargetJson,
+  actualTargetJson: delegations.actualTargetJson,
+  runtimeMode: delegations.runtimeMode,
+  readAt: delegations.readAt,
+  readByRunId: delegations.readByRunId,
+  consumedAt: delegations.consumedAt,
+  createdAt: delegations.createdAt,
+  updatedAt: delegations.updatedAt,
+  settledAt: delegations.settledAt,
+};
+
 interface MemberReuseFact {
   readonly childThreadId: string;
   readonly projectId: string | null;
@@ -70,7 +91,7 @@ export function isMemberCancelled(rows: readonly Pick<DelegationRow, "status" | 
 }
 
 function toMemberTaskEntry(
-  row: DelegationRow,
+  row: Pick<DelegationRow, keyof typeof memberTaskColumns>,
   parentRunStatuses: ReadonlyMap<string, string>,
   adoptionMeta?: ProjectedDelegationAdoption,
 ): MemberTaskEntry {
@@ -96,6 +117,91 @@ function toMemberTaskEntry(
     updatedAt: row.updatedAt,
     settledAt: row.settledAt,
   };
+}
+
+function summarizeMember(
+  parentThreadId: string,
+  childThreadId: string,
+  childTitle: string | null | undefined,
+  tasks: readonly MemberTaskEntry[],
+  reuse: MemberReuseEligibility,
+  includeTerminal?: boolean,
+): DelegationMemberSummary | undefined {
+  const latestTask = tasks.at(-1)!;
+  if (includeTerminal === false && !tasks.some(task => activeDelegationStatusSet.has(task.status))) return;
+
+  const newestFirst = [...tasks].reverse();
+  const title = newestFirst.find(task => task.title?.trim())?.title?.trim();
+  const role = newestFirst.find(task => task.role?.trim())?.role?.trim();
+  const presetSource = newestFirst.find(task => task.presetSource !== undefined)?.presetSource;
+  const presetId = presetSource?.presetId ?? newestFirst.find(task => task.presetId !== undefined)?.presetId;
+  return {
+    childThreadId,
+    parentThreadId,
+    displayName: title || role || childTitle?.trim() || latestTask.handle,
+    latestHandle: latestTask.handle,
+    latestDelegationId: latestTask.delegationId,
+    latestStatus: latestTask.status,
+    runtimeMode: latestTask.runtimeMode,
+    requestedTarget: latestTask.requestedTarget,
+    actualTarget: latestTask.actualTarget ?? newestFirst.find(task => task.actualTarget !== null)?.actualTarget ?? null,
+    ...(presetId && { presetId }),
+    ...(presetSource && { presetSource }),
+    reuse,
+    taskCount: tasks.length,
+    latestTaskAt: latestTask.createdAt,
+    tasks,
+  };
+}
+
+function compareMembers(a: DelegationMemberSummary, b: DelegationMemberSummary): number {
+  return b.latestTaskAt.localeCompare(a.latestTaskAt) || a.childThreadId.localeCompare(b.childThreadId);
+}
+
+export function readMemberAccessDirectory(db: SqliteDb, query: MemberDirectoryQuery): MemberDirectoryResponse | null {
+  return withReadTx(db.$client, () => {
+    const { parentThreadId, childThreadId, includeTerminal } = query;
+    const parent = db.select({ id: threads.id }).from(threads).where(eq(threads.id, parentThreadId)).get();
+    if (!parent) return null;
+
+    // Only the reader's status is needed for task consumption; never load child runs or attempts here.
+    const rows = db.select({
+      task: memberTaskColumns,
+      childThreadId: delegations.childThreadId,
+      childTitle: threads.title,
+      presetSource: delegations.presetSourceJson,
+      readerStatus: runs.status,
+    }).from(delegations)
+      .innerJoin(threads, and(eq(threads.id, delegations.childThreadId), eq(threads.parentThreadId, delegations.parentThreadId)))
+      .leftJoin(runs, and(eq(runs.id, delegations.readByRunId), eq(runs.threadId, delegations.parentThreadId)))
+      .where(and(
+        eq(delegations.parentThreadId, parentThreadId),
+        childThreadId === undefined ? undefined : eq(delegations.childThreadId, childThreadId),
+      ))
+      .orderBy(asc(delegations.createdAt), asc(delegations.id))
+      .all();
+
+    const children = new Map<string, { title: string | null; tasks: MemberTaskEntry[] }>();
+    const readerStatuses = new Map<string, string>();
+    for (const row of rows) {
+      if (row.task.readByRunId && row.readerStatus) readerStatuses.set(row.task.readByRunId, row.readerStatus);
+      let child = children.get(row.childThreadId);
+      if (!child) {
+        child = { title: row.childTitle, tasks: [] };
+        children.set(row.childThreadId, child);
+      }
+      const task = toMemberTaskEntry(row.task, readerStatuses);
+      child.tasks.push(row.presetSource
+        ? { ...task, presetSource: row.presetSource, presetId: row.presetSource.presetId }
+        : task);
+    }
+    const members: DelegationMemberSummary[] = [];
+    for (const [id, child] of children) {
+      const member = summarizeMember(parentThreadId, id, child.title, child.tasks, { canFollowUp: false }, includeTerminal);
+      if (member) members.push(member);
+    }
+    return { parentThreadId, members: members.sort(compareMembers) };
+  });
 }
 
 function computePersistenceReuse(
@@ -305,46 +411,18 @@ function queryMemberDirectory(db: SqliteDb, query: MemberDirectoryQuery, current
     const childRuns = runsByChild.get(id) ?? [];
     const childInputs = inputsByChild.get(id) ?? [];
     const tasks = groupRows.map(row => toMemberTaskEntry(row, parentRunStatuses, adoptionsById.get(row.id)));
-    const latestTask = tasks.at(-1)!;
-    if (includeTerminal === false && !activeDelegationStatusSet.has(latestTask.status) && !tasks.some(t => activeDelegationStatusSet.has(t.status))) {
-      continue;
-    }
-
-    const title = [...tasks].reverse().find(t => t.title?.trim())?.title?.trim();
-    const role = [...tasks].reverse().find(t => t.role?.trim())?.role?.trim();
-    const displayName = title || role || child?.title?.trim() || latestTask.handle;
-    const actualTarget = latestTask.actualTarget ?? [...tasks].reverse().find(t => t.actualTarget !== null)?.actualTarget ?? null;
-    const presetSource = [...tasks].reverse().find(t => t.presetSource !== undefined)?.presetSource;
-    const presetId = presetSource?.presetId ?? [...tasks].reverse().find(t => t.presetId !== undefined)?.presetId;
 
     const projectStatus = child?.projectId ? (projectById.get(child.projectId)?.status ?? null) : null;
     const slot = child?.worktreeId ? slotById.get(child.worktreeId) : undefined;
     const slotMatchesProject = Boolean(child?.projectId && slot && slot.projectId === child.projectId);
     const reuse = computePersistenceReuse(parent, child, parentThreadId, groupRows, projectStatus, slotMatchesProject);
-    const corrections = buildCorrections(childInputs, childRuns, agentFollowUpInputIds);
-
-    members.push({
-      childThreadId: id,
-      parentThreadId,
-      displayName,
-      latestHandle: latestTask.handle,
-      latestDelegationId: latestTask.delegationId,
-      latestStatus: latestTask.status,
-      runtimeMode: latestTask.runtimeMode,
-      requestedTarget: latestTask.requestedTarget,
-      actualTarget,
-      ...(presetId && { presetId }),
-      ...(presetSource && { presetSource }),
-      reuse,
-      taskCount: tasks.length,
-      latestTaskAt: latestTask.createdAt,
-      tasks,
-      corrections,
-    });
+    const member = summarizeMember(parentThreadId, id, child?.title, tasks, reuse, includeTerminal);
+    if (!member) continue;
+    members.push({ ...member, corrections: buildCorrections(childInputs, childRuns, agentFollowUpInputIds) });
     factsByChild.set(id, resolveMemberFact(id, child, groupRows, childRuns, parentRuntimeMode));
   }
 
-  members.sort((a, b) => b.latestTaskAt.localeCompare(a.latestTaskAt) || a.childThreadId.localeCompare(b.childThreadId));
+  members.sort(compareMembers);
   return {
     directory: { parentThreadId, members },
     factsByChild,

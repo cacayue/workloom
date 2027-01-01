@@ -86,8 +86,7 @@ export function ThreadInspectorSurface({
   renderStaticHtml?: (source: string) => ReactNode;
 }) {
   const { t } = useTranslation("workbench");
-  const byThreadId = useRightPanelStore(s => s.byThreadId);
-  const panel = byThreadId[threadKey] ?? emptyPanel;
+  const panel = useRightPanelStore(s => s.byThreadId[threadKey] ?? emptyPanel);
   const actions = useRightPanelStore.getState();
   const inspection = useRightPanelStore(s => s.inspection?.key === threadKey ? s.inspection : null);
   const width = useUiStore(s => s.rightSurfaceWidth);

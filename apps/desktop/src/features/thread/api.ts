@@ -96,6 +96,12 @@ export const threads = {
     api.threads.listDelegations({ params: { threadId }, query: { includeTerminal: "true" } }, { signal }),
   members: (threadId: string, signal: AbortSignal) =>
     api.threads.listMembers({ params: { threadId }, query: { includeTerminal: "true" } }, { signal }),
+  memberRoster: (threadId: string, signal: AbortSignal) =>
+    api.threads.listMembers({ params: { threadId }, query: { includeTerminal: "true", accessOnly: "true" } }, { signal }),
+  memberAccess: (threadId: string, childThreadId: string, delegationId: string | undefined, signal: AbortSignal) =>
+    api.threads.readMemberAccess({ params: { threadId, childThreadId }, query: delegationId ? { delegationId } : {} }, { signal }),
+  memberReuse: (threadId: string, childThreadId: string, signal: AbortSignal) =>
+    api.threads.checkMemberReuse({ params: { threadId, childThreadId } }, { signal }),
   memberDetail: (threadId: string, childThreadId: string, signal: AbortSignal) =>
     api.threads.readMemberDetail({ params: { threadId, childThreadId } }, { signal }),
   delegationResult: (threadId: string, delegationId: string, boundRunId: string, signal: AbortSignal) =>

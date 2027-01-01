@@ -1245,6 +1245,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       store: delegations,
       kernel: delegationKernel,
       authorize: authorizeMutation,
+      isMemberReadCurrent: currentLocalRead,
       ...(authorizeThreadAccess.isCurrent && {
         isCurrent: authorizeThreadAccess.isCurrent.bind(authorizeThreadAccess, LOCAL_COMMAND_SCOPE),
       }),

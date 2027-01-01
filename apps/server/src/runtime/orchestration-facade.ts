@@ -8,6 +8,7 @@ import type { RunExecutorShape } from "./run-executor.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { Effect } from "effect";
 import {
+  memberAccessResponseSchema,
   memberDetailResponseSchema,
   memberDirectoryQuerySchema,
   memberDirectoryResponseSchema,
@@ -22,6 +23,7 @@ import {
   type FirstExecutionContext,
   type InterruptDelegationBody,
   type InterruptDelegationResult,
+  type MemberAccessResponse,
   type MemberDetailResponse,
   type MemberDirectoryQuery,
   type MemberDirectoryResponse,
@@ -49,6 +51,7 @@ import type { createDelegationKernel } from "./delegation-kernel.ts";
 import type { TargetResolutionDeps } from "./target-resolution.ts";
 import {
   evaluateMemberReuse,
+  isChildThreadAuthorized,
   unauthorizedReuseEligibility,
   withoutRestrictedCorrections,
   type MemberDetailSourceResult,
@@ -227,6 +230,7 @@ interface ParentCaller {
 
 interface MemberStorePort {
   readonly projectMembers?: (query: MemberDirectoryQuery, currentParentRunId?: string) => MemberDirectorySourceResult | null;
+  readonly projectMemberAccess?: (query: MemberDirectoryQuery) => MemberDirectoryResponse | null;
   readonly projectMemberDetail?: (parentThreadId: string, childThreadId: string, currentParentRunId?: string) => MemberDetailSourceResult | null;
   readonly memberReuse?: (parentThreadId: string, childThreadId: string) => MemberReuseEligibility;
 }
@@ -241,6 +245,7 @@ interface OrchestrationFacadeDeps {
   };
   readonly authorize?: (id: string) => Promise<void>;
   readonly isCurrent?: (id: string) => boolean;
+  readonly isMemberReadCurrent?: (id: string) => boolean;
   readonly authorizeReferenceCutoff?: (targetThreadId: string, sourceThreadId: string) => { readonly maxEventRowId: number } | null;
   readonly previewFollowUp?: (childThreadId: string, body: MemberFollowUpPolicyRequest) => Promise<MemberFollowUpPolicy>;
   readonly readFollowUpReceipt?: (childThreadId: string, commandId: string) => MemberFollowUpReceipt | null;
@@ -311,7 +316,7 @@ function extractVerifiedTurnId(row: DelegationRecord): string | undefined {
   return undefined;
 }
 
-export function createOrchestrationFacade({ routing, decisions, isolate, authorize, isCurrent, authorizeReferenceCutoff, send, previewFollowUp, readFollowUpReceipt, interruptRun, isWriterBlockedForCwd, segment, store, kernel, readStore, resolvePreset, providers, readBody, readTurnCheckpointSummary, workspaceReadonly, now }: OrchestrationFacadeDeps) {
+export function createOrchestrationFacade({ routing, decisions, isolate, authorize, isCurrent, isMemberReadCurrent, authorizeReferenceCutoff, send, previewFollowUp, readFollowUpReceipt, interruptRun, isWriterBlockedForCwd, segment, store, kernel, readStore, resolvePreset, providers, readBody, readTurnCheckpointSummary, workspaceReadonly, now }: OrchestrationFacadeDeps) {
   const admissions = new Map<string, Promise<void>>();
   function callerSelection({ parentThreadId, parentRunId }: Pick<ParentCaller, "parentThreadId" | "parentRunId">, requestKey?: string) {
     const snapshot = readStore?.snapshot(parentThreadId);
@@ -408,6 +413,12 @@ export function createOrchestrationFacade({ routing, decisions, isolate, authori
     return projected;
   }
 
+  function loadMemberAccess(query: MemberDirectoryQuery): MemberDirectoryResponse {
+    const directory = store?.projectMemberAccess?.(query);
+    if (!directory) throw new RuntimeError("Thread:NotFound");
+    return directory;
+  }
+
   function stillAuthorized(threadId: string): boolean {
     try { return !isCurrent || isCurrent(threadId) === true; }
     catch { return false; }
@@ -417,6 +428,10 @@ export function createOrchestrationFacade({ routing, decisions, isolate, authori
     if (stillAuthorized(id)) return;
     if (local) throw new RuntimeError("Thread:ReadOnly");
     reject("caller_not_authorized");
+  }
+
+  function currentMemberRead(id: string): boolean {
+    return isMemberReadCurrent?.(id) ?? stillAuthorized(id);
   }
 
   async function readMemberDetail(parent: string | ParentCaller, childThreadId: string): Promise<MemberDetailResponse> {
@@ -604,7 +619,7 @@ export function createOrchestrationFacade({ routing, decisions, isolate, authori
 
     async listMembers(
       parent: string | ParentCaller,
-      query: Omit<MemberDirectoryQuery, "parentThreadId"> = {},
+      { accessOnly, ...query }: Omit<MemberDirectoryQuery, "parentThreadId"> & { readonly accessOnly?: true } = {},
     ): Promise<MemberDirectoryResponse> {
       const parentThreadId = typeof parent === "string" ? parent : parent.parentThreadId;
       const httpCaller = typeof parent === "string";
@@ -613,7 +628,9 @@ export function createOrchestrationFacade({ routing, decisions, isolate, authori
       await authorizeThread(parentThreadId, httpCaller);
       if (typeof parent !== "string") parent.recheck();
 
-      const source = loadMemberSource(parent, parsed.data);
+      const source = accessOnly
+        ? { directory: loadMemberAccess(parsed.data) }
+        : loadMemberSource(parent, parsed.data);
       const { childThreadId } = parsed.data;
       const owned = () => {
         if (childThreadId !== undefined) {
@@ -621,8 +638,10 @@ export function createOrchestrationFacade({ routing, decisions, isolate, authori
         }
         return new Set(kernel.listByParent(parentThreadId).map(row => row.childThreadId));
       };
-      const initialOwned = owned();
-      const ownedMembers = source.directory.members.filter(member => initialOwned.has(member.childThreadId));
+      const initialOwned = accessOnly ? undefined : owned();
+      const ownedMembers = initialOwned
+        ? source.directory.members.filter(member => initialOwned.has(member.childThreadId))
+        : source.directory.members;
       if (ownedMembers.length === 0) {
         return memberDirectoryResponseSchema.parse({ parentThreadId, members: [] });
       }
@@ -644,6 +663,9 @@ export function createOrchestrationFacade({ routing, decisions, isolate, authori
       };
       const evaluated = await Promise.all(
         ownedMembers.map(async member => {
+          if (!("factsByChild" in source)) {
+            return { member, reuse: member.reuse, authorized: await isChildThreadAuthorized(authorize, member.childThreadId) };
+          }
           const { reuse, authorized } = await evaluateMemberReuse(
             member,
             source.factsByChild.get(member.childThreadId),
@@ -654,20 +676,42 @@ export function createOrchestrationFacade({ routing, decisions, isolate, authori
       );
       await authorizeThread(parentThreadId, httpCaller);
       if (typeof parent !== "string") parent.recheck();
-      const stillOwned = owned();
+      const stillOwned = accessOnly ? undefined : owned();
       requireCurrent(parentThreadId, httpCaller);
+      if (accessOnly && !currentMemberRead(parentThreadId)) throw new RuntimeError("Thread:ReadOnly");
       return memberDirectoryResponseSchema.parse({
         parentThreadId,
         members: evaluated
-          .filter(entry => stillOwned.has(entry.member.childThreadId))
+          .filter(({ member }) => stillOwned
+            ? stillOwned.has(member.childThreadId)
+            : kernel.ownsChild(parentThreadId, member.childThreadId))
           .map(entry =>
-            entry.authorized && stillAuthorized(entry.member.childThreadId)
+            entry.authorized && (accessOnly ? currentMemberRead(entry.member.childThreadId) : stillAuthorized(entry.member.childThreadId))
               ? { ...entry.member, reuse: entry.reuse }
               : withoutRestrictedCorrections(entry.member, unauthorizedReuseEligibility())),
       });
     },
 
     readMemberDetail,
+
+    async readMemberAccess(parentThreadId: string, childThreadId: string, delegationId?: string): Promise<MemberAccessResponse> {
+      await authorizeThread(parentThreadId, true);
+      if (!kernel.ownsChild(parentThreadId, childThreadId)) throw new RuntimeError("Thread:NotFound");
+      const authorized = await isChildThreadAuthorized(authorize, childThreadId);
+      await authorizeThread(parentThreadId, true);
+      if (!currentMemberRead(parentThreadId)) throw new RuntimeError("Thread:ReadOnly");
+
+      // Take the projection after the async policy checks so task ownership is current at return.
+      const member = loadMemberAccess({ parentThreadId, childThreadId }).members[0];
+      if (!member || (delegationId !== undefined && !member.tasks.some(task => task.delegationId === delegationId))) {
+        throw new RuntimeError("Thread:NotFound");
+      }
+      const readable = authorized && currentMemberRead(childThreadId);
+      return memberAccessResponseSchema.parse({
+        member: readable ? member : withoutRestrictedCorrections(member, unauthorizedReuseEligibility()),
+        readable,
+      });
+    },
 
     async checkMemberReuse(parent: string | ParentCaller, childThreadId: string): Promise<MemberReuseEligibility> {
       await authorizeTarget(parent, childThreadId, false);
@@ -677,6 +721,8 @@ export function createOrchestrationFacade({ routing, decisions, isolate, authori
       if (!member) throw new RuntimeError("Thread:NotFound");
       const { reuse } = await evaluateMemberReuse(member, source.factsByChild.get(childThreadId), { authorize, providers });
       await authorizeTarget(parent, childThreadId, false);
+      requireCurrent(parentThreadId, typeof parent === "string");
+      requireCurrent(childThreadId, typeof parent === "string");
       return reuse;
     },
 

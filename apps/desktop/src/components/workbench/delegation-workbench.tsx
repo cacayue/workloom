@@ -53,7 +53,7 @@ export interface DelegationWorkbenchProps {
   headerActionSlot?: HTMLElement | null | undefined;
   showHeader?: boolean | undefined;
   fullViewport?: boolean | undefined;
-  renderParent: (dock: React.ReactNode, inspect: (id: string) => void) => React.ReactNode;
+  renderParent: (dock: React.ReactNode, inspect: (id: string) => void, identities: ReturnType<typeof computeMemberIdentityMeta>) => React.ReactNode;
   onMemberChange?: (id: string | undefined) => void;
   parentRevision?: number | string | undefined;
   onPreviewFollowUpPolicy?: ((childThreadId: string, body: MemberFollowUpPolicyRequest, signal: AbortSignal) => Promise<MemberFollowUpPolicy>) | undefined;
@@ -109,8 +109,9 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
   const identityByChild = useMemo(() => computeMemberIdentityMeta(list, tasks), [list, tasks]);
   const effectiveSelectedId = target ? (activeMemberTab?.delegationId ?? activeMemberTab?.childThreadId) : selectedId;
   const selectedMember = resolveSelectedMember(list, effectiveSelectedId);
-  const selected = selectedMember ? (props.decisionSurface && tasks.find(task => task.id === effectiveSelectedId &&
-    task.childThreadId === selectedMember.childThreadId)) || representativeTaskForMember(selectedMember, tasks) : undefined;
+  const selected = selectedMember && (activeMemberTab?.delegationId || (props.decisionSurface && effectiveSelectedId !== selectedMember.childThreadId)
+    ? tasks.find(task => task.id === effectiveSelectedId && task.childThreadId === selectedMember.childThreadId)
+    : representativeTaskForMember(selectedMember, tasks));
   const selectedIdentity = selected && selectedMember &&
     memberTaskIdentity(selectedMember, identityByChild.get(selectedMember.childThreadId)!, selected);
   if (props.decisionSurface && !target && selectedId && !selected && !props.memberSelectionUnresolved) setSelectedId(undefined);
@@ -150,23 +151,6 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
   const internalRoster = !props.externalRoster && list.length > 0;
   const floating = !target && !rosterHidden && !narrow && !showingMember && !reading && (internalRoster || hasConfirmedCrew || !!board);
 
-  // Sync active right-panel member tab selection back to container so streams/details load lazily.
-  const onMemberChangeRef = useRef(props.onMemberChange);
-  useLayoutEffect(() => {
-    onMemberChangeRef.current = props.onMemberChange;
-  }, [props.onMemberChange]);
-  const lastNotifiedMemberRef = useRef<string | undefined>(selectedId);
-  useLayoutEffect(() => {
-    if (!target) {
-      lastNotifiedMemberRef.current = selectedId;
-      return;
-    }
-    if (effectiveSelectedId !== lastNotifiedMemberRef.current) {
-      lastNotifiedMemberRef.current = effectiveSelectedId;
-      onMemberChangeRef.current?.(effectiveSelectedId);
-    }
-  }, [target, effectiveSelectedId, selectedId]);
-
   // Restored tabs and open "latest" tabs can outlive the task that supplied their label.
   const threadKey = target?.threadKey;
   useLayoutEffect(() => {
@@ -193,24 +177,19 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
     if (target) {
       if (!id) {
         useRightPanelStore.getState().setPanelOpen(target.threadKey, false);
-        setSelectedId(undefined);
-        props.onMemberChange?.(undefined);
         return;
       }
       const member = resolveSelectedMember(list, id);
       if (member) {
         const meta = identityByChild.get(member.childThreadId)!;
         const explicitTask = tasks.find(task => task.id === id && task.childThreadId === member.childThreadId);
-        const isHistorical = Boolean(explicitTask && explicitTask.id !== member.latestDelegationId);
         const { title, subtitle } = memberTaskIdentity(member, meta, explicitTask ?? { handle: member.latestHandle });
         useRightPanelStore.getState().openMemberTab(target.threadKey, member.childThreadId, title, {
           subtitle,
-          ...(isHistorical && explicitTask ? { delegationId: explicitTask.id, historical: true } : {}),
+          ...(explicitTask ? { delegationId: explicitTask.id, historical: true } : {}),
         });
-        setSelectedId(isHistorical && explicitTask ? explicitTask.id : member.childThreadId);
-        props.onMemberChange?.(isHistorical && explicitTask ? explicitTask.id : member.childThreadId);
-        return;
       }
+      return;
     }
     setSelectedId(id);
     props.onMemberChange?.(id);
@@ -390,7 +369,7 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
         {narrow && !showingMember && hasConfirmedCrew && props.selectedCrew && (
           <SelectedCrewCard compact {...props.selectedCrew} />
         )}
-        {props.renderParent((!showingMember || !narrow) && dock, switchTo)}
+        {props.renderParent((!showingMember || !narrow) && dock, switchTo, identityByChild)}
         {floating && <aside className="workspace-popup absolute right-3 top-3 z-20 max-h-[calc(100%-24px)] w-[280px] overflow-y-auto [scrollbar-width:none] rounded-2xl border border-hairline bg-surface">
           {hasConfirmedCrew && props.selectedCrew && <SelectedCrewCard {...props.selectedCrew} />}
           {board && board.entry(false)}
@@ -400,6 +379,12 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
     </section>
     {reading && <div className={narrow ? "min-w-0 flex-1" : "w-[42%] max-w-[620px] shrink-0 border-l border-hairline"}>{reading}</div>}
     {outlet ? createPortal(memberPane, outlet) : memberPane}
+    {target && activeMemberTab && !selected && !props.memberSelectionUnresolved && createPortal(
+      <div className="m-auto p-4 text-center text-sm">
+        <output>{t("delegationTaskUnavailable")}</output>
+        <Button size="sm" onClick={() => switchTo()}>{t("delegationBack")}</Button>
+      </div>, target.node,
+    )}
   </div>
   {hasHistory && props.historyControl && (
     <Dialog open={historyOpen} onOpenChange={setHistoryOpen} title={t("sessionHistoryTitle")}
