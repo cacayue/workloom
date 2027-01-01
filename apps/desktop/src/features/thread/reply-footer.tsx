@@ -1,6 +1,6 @@
 import { ArrowUpRight } from "lucide-react";
 import { MessageMore } from "./message-more";
-import type { LivePlan, Run, ThreadToolCall } from "@workloom/contracts";
+import type { Run, ThreadToolCall } from "@workloom/contracts";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { StatusDot } from "@/components/ui/badge";
@@ -27,7 +27,7 @@ export function ReplyRunSummary({ run, duration, onOpen }: {
 }
 
 export function ReplyCompletionLine({ bodyAction, finishedAt, actions, files, extraArtifacts }: {
-  bodyAction?: ReactNode; plan?: LivePlan | undefined; finishedAt?: string;
+  bodyAction?: ReactNode; finishedAt?: string;
   actions: (diffShortcut?: TurnFooterFiles["onOpenDiff"]) => ReactNode;
   calls?: ThreadToolCall[];
   files?: TurnFooterFiles | undefined;

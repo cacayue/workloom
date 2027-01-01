@@ -88,4 +88,8 @@ Codex 首检与派发探测只读取账号和模型，管理刷新仍查询额�
 
 各驱动通过 `ProviderCapabilities.compactionObservation` 诚实声明压缩观测层级并通过 `compaction.updated` 事件上报，由运行时落盘为 `context_compaction` 系统标记：Codex（`post_notification`，解析 `contextCompaction` 条目与 `thread/compacted`）、Pi（`post_notification`，区分 `auto_compaction_start` 与 `auto_compaction_end` 的完成/失败/取消）、Antigravity ACP（`unknown`，握手声明 `clientCapabilities.session.compaction` 并按实接收 `compaction_update`/`compaction_summary_chunk`，协议无信号时不伪造压缩完成）。
 
-Codex 普通会话的新建、恢复与分叉在请求中启用 `tools.update_plan.enabled`，不修改用户全局配置或配置编辑专用会话。工具是否调用由模型决定。`turn/plan/updated` 通过注册表匹配原生回合；ACP 的 plan、plan_update 和 plan_removed 在本次执行内合并结构化条目。两者以 turn.plan 更新当前尝试的实时快照，重新订阅读回最新计划。文件和 Markdown 提案不用于推算完成数，计划不作为工具执行或最终结果持久化。
+Codex 普通会话的新建、恢复与分叉在请求中启用 `tools.update_plan.enabled`，不修改用户全局配置或配置编辑专用会话。工具是否调用由模型决定。`turn/plan/updated` 是按原生回合匹配的完整快照，`item/plan/delta` 仍是提案正文。
+
+Antigravity 使用单次派发的 ACP 连接。握手向 v1 形状的 Agent 声明 `clientCapabilities.plan`；v2 接收原生 `plan_update` 和 `plan_removed`。旧式 `plan` 替换未命名组，`plan_update(items)` 替换对应的 `planId` 组；空条目或 `plan_removed` 移除该组。移除最后一组时发送空数组。同一回合内保留最近 1024 个已移除的组 ID；其删除重发时再次上报当前全量快照，使上次写入失败可以恢复。同内容由 Host 去重，从未出现或已淘汰的组 ID 不触发上报。非法条目、未知状态和非结构化计划不覆盖已知结构化计划。现有三态契约不展示 ACP 的 `cancelled` 条目。
+
+这两条驱动路径通过 `turn.plan` 上报结构化计划，均无源序号。Pi 未生产 `turn.plan`；Host 不从工具调用、思考或 Markdown 推算进度。计划的持久化与重订阅见 [Host 任务计划](../runtime/DOCUMENTATION.md#任务计划)。

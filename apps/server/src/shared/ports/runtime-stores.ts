@@ -210,6 +210,9 @@ export interface RuntimeExecutionStore {
     readonly threadId: ThreadId;
     readonly runId: RunId;
     readonly attemptId: AttemptId;
+    readonly providerSessionId: ProviderSessionId;
+    readonly providerThreadId: ProviderThreadId;
+    readonly providerTurnId: ProviderTurnId;
     readonly plan: LivePlan;
     readonly at: IsoDateTime;
   }) => AttemptPlanSnapshot | null;

@@ -162,11 +162,6 @@ export function useReadingViewport(
     const keepTrigger = (event: MouseEvent) => {
       const trigger = event.target instanceof Element ? event.target.closest<HTMLElement>("button[aria-expanded]") : null;
       if (!trigger || !view.contains(trigger)) return;
-      // The live checklist grows below the last line. Keep following only at the tail.
-      if (trigger.hasAttribute("data-live-tasks") && tail && savedReading(id)?.pinnedToBottom) {
-        unlock();
-        return;
-      }
       fold.anchor = trigger;
       fold.top = trigger.getBoundingClientRect().top;
       release();

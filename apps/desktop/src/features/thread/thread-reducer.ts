@@ -31,7 +31,7 @@ export function reduceChange(snapshot: ThreadSnapshotWithHistory, { seq, at, cha
     case "timelineItemRecorded": return { ...next, timelineByRun: { ...next.timelineByRun, [change.runId]: upsert(next.timelineByRun?.[change.runId] ?? [], change.item, timelineItemKey) } };
     case "planUpdated": {
       const existing = next.plansByAttempt?.[change.attemptId];
-      if (existing && change.revision <= existing.revision) return snapshot;
+      if (existing && (existing.runId !== change.runId || change.revision <= existing.revision)) return next;
       return {
         ...next,
         plansByAttempt: {

@@ -8,7 +8,6 @@ import { HistoryImport } from "./history-import";
 import { ConversationLoading } from "./conversation-loading";
 import { ProcessTrace, type FocusStepRequest, type FocusStepTarget, type ProcessTraceEntry } from "./latest-process";
 import { getRunExecutionOutcome, type LocateCallRequest, type RunExecutionOutcome } from "./execution-outcomes";
-import { TaskProgressCard, type TaskRunStatus } from "./task-progress-card";
 import { ProposalCard } from "./proposal-card";
 import { PromptActions } from "./prompt-actions";
 import { ThreadRewind } from "./thread-rewind";
@@ -41,7 +40,7 @@ import type { TurnDiffTreeCardProps } from "./turn-diff-tree-card";
 import { aggregateChanges } from "./aggregate-changes";
 import { AssistantTurnFooter, MessageActions, RevealFold } from "./assistant-turn-footer";
 import type { AttachmentRef, CitationSource, PromptFragment, ThreadInput, ThreadToolCall } from "@workloom/contracts";
-import type { Attempt, ModelSelection, Run, ServerProvider, SessionNotice, ThreadLiveSnapshot, ThreadSnapshotWithHistory } from "@workloom/contracts";
+import type { ModelSelection, Run, ServerProvider, SessionNotice, ThreadLiveSnapshot, ThreadSnapshotWithHistory } from "@workloom/contracts";
 import type { FindHit } from "./thread-find";
 import { Banner } from "@/components/ui/banner";
 import { CollapsiblePanel } from "@/components/ui/collapsible-panel";
@@ -168,22 +167,6 @@ type ConversationProps = {
   onReturnToReview?: ((runId: string) => void) | undefined;
 };
 
-function deriveHistoricalAttemptStatus(attempt: Attempt | undefined): TaskRunStatus {
-  if (!attempt) return "stopped";
-  if (attempt.native.kind === "terminal") {
-    if (attempt.native.outcome === "completed") return "succeeded";
-    if (attempt.native.outcome === "failed") return "failed";
-    return "stopped";
-  }
-  if (attempt.dispatch.kind === "notSent" || attempt.dispatch.kind === "rejected") {
-    return "failed";
-  }
-  if (attempt.dispatch.kind === "possiblyDelivered" && attempt.dispatch.loss) {
-    return attempt.dispatch.loss.reason === "hostRestart" ? "stopped" : "failed";
-  }
-  return "stopped";
-}
-
 export function ConversationMessages({ messages, startedAt }: {
   messages: readonly DisplayMessage[]; startedAt?: string | undefined;
 }) {
@@ -241,10 +224,6 @@ function groupTurns(snapshot: ThreadSnapshotWithHistory) {
       toolEntries: [...groups.toolEntriesByRun.get(run.id)?.values() ?? []],
       reasons: [...groups.reasoningsByRun.get(run.id)?.values() ?? []], attemptGroup: groups.attemptsByRun.get(run.id) ?? [],
       deferred: snapshot.deferredProcess?.includes(run.id), timeline: snapshot.timelineByRun?.[run.id],
-      attemptPlans: (groups.attemptsByRun.get(run.id) ?? []).flatMap(attempt => {
-        const plan = snapshot.plansByAttempt?.[attempt.id];
-        return plan ? [plan] : [];
-      }),
       steers: steers.get(run.id), branchCount: branches.get(run.id) ?? 0, continuation: sources.get(run.inputId) };
     previousSelection = run.firstContext?.selection ?? previousSelection;
     return value;
@@ -573,27 +552,7 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
       processEntries.push({ id: step.key, kind: "reasoning", node: step.node });
     }
   }
-  const activeAttemptId =
-    run.status === "running" || (current && run.status === "queued")
-      ? (current?.attemptId ?? attemptGroup.at(-1)?.id ?? run.id)
-      : undefined;
-  const callEntries = processEntries.filter(
-    (entry): entry is Extract<ProcessTraceEntry, { kind: "call" }> => entry.kind === "call",
-  );
-  const firstFailedForAttempt = (attemptId: string | undefined) => {
-    if (!attemptId) return undefined;
-    return callEntries.find(entry => entry.attemptId === attemptId && entry.call.status === "failed");
-  };
-  const attemptOrdinal = new Map(attemptGroup.map((attempt, idx) => [attempt.id, idx + 1]));
-  const attemptById = new Map(attemptGroup.map(attempt => [attempt.id, attempt]));
-  const activeSavedPlan = activeAttemptId
-    ? turn.attemptPlans.find(item => item.attemptId === activeAttemptId)
-    : undefined;
-  const activePlan = activeAttemptId
-    ? (current?.plan ?? activeSavedPlan?.plan ?? [])
-    : [];
-  const activeAllCompleted = activePlan.length > 0 && activePlan.every(item => item.status === "completed");
-  const taskRunStatus: TaskRunStatus =
+  const taskRunStatus =
     run.status === "succeeded"
       ? "succeeded"
       : run.status === "failed"
@@ -602,9 +561,7 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
           ? "stopped"
           : run.status === "queued"
             ? "queued"
-            : activeAllCompleted
-              ? "finalizing"
-              : "running";
+            : "running";
   const finished = "finishedAt" in run;
   const interrupted = run.status === "cancelled" && attemptGroup.some(a => a.dispatch.kind === "possiblyDelivered" && a.dispatch.loss?.reason === "hostRestart");
   const summaryState = interrupted ? "interrupted" : finished ? taskRunStatus
@@ -616,52 +573,9 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
   const elapsed = run.status === "running"
     ? <WorkingTime compact start={run.startedAt ?? current?.startedAt ?? run.createdAt} />
     : run.status === "queued" && !turn.held ? <WorkingTime compact start={run.createdAt} /> : duration;
-  const historicalPlans = activeAttemptId
-    ? turn.attemptPlans.filter(item => item.attemptId !== activeAttemptId)
-    : turn.attemptPlans;
-  const showMultiAttemptLabel =
-    attemptGroup.length > 1 || historicalPlans.length + (activeAttemptId ? 1 : 0) > 1;
 
   const records = hasRunReview ? [] : process.map(step => <div data-find-item={step.id} key={step.key}>{step.node}</div>);
   const singleLine = hasRunReview && run.status === "succeeded";
-  const footerPlan = singleLine && historicalPlans.at(-1)?.attemptId === attemptGroup.at(-1)?.id
-    ? historicalPlans.at(-1) : undefined;
-  const settledPlan = hasRunReview && finished && historicalPlans.at(-1)?.attemptId === attemptGroup.at(-1)?.id
-    ? historicalPlans.at(-1)?.plan
-    : undefined;
-  const historicalTasks = historicalPlans.filter(item => item !== footerPlan && item.plan !== settledPlan).map((savedPlan) => {
-    const attempt = attemptById.get(savedPlan.attemptId);
-    const attemptIndex = attemptOrdinal.get(savedPlan.attemptId);
-    const attemptFailedEntry = firstFailedForAttempt(savedPlan.attemptId);
-    return (
-      <TaskProgressCard
-        key={savedPlan.attemptId}
-        attemptId={savedPlan.attemptId}
-        plan={savedPlan.plan}
-        planRevision={savedPlan.revision}
-        runStatus={deriveHistoricalAttemptStatus(attempt)}
-        approvalPending={false}
-        latestActivity=""
-        failedStepNumber={attemptFailedEntry?.stepNumber}
-        onLocateFailure={
-          attemptFailedEntry
-            ? () =>
-                locateStep(attemptFailedEntry.stepNumber, {
-                  toolCallId: attemptFailedEntry.call.toolCallId,
-                  attemptId: attemptFailedEntry.attemptId,
-                  providerTurnId: attemptFailedEntry.call.providerTurnId,
-                  importBatch: attemptFailedEntry.call.importBatch ?? null,
-                })
-            : undefined
-        }
-        historicalLabel={
-          showMultiAttemptLabel && attemptIndex !== undefined
-            ? t("taskProgressAttemptLabel", { index: attemptIndex })
-            : undefined
-        }
-      />
-    );
-  });
   const cancelledBeforeExecution = run.status === "cancelled" && !run.startedAt && !attemptGroup.length && !calls.length;
   const fileCard = (frame?: TurnDiffTreeCardProps["frame"]) => finished && (cancelledBeforeExecution
     ? frame?.()
@@ -685,7 +599,7 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
       onRetry={retry} />;
     if (!singleLine || !onOpenReview) return actions();
     return fileCard(files => <ReplyCompletionLine calls={calls}
-      plan={footerPlan?.plan} finishedAt={run.finishedAt} bodyAction={collapse} actions={actions} files={files}
+      finishedAt={run.finishedAt} bodyAction={collapse} actions={actions} files={files}
       onOpen={() => onOpenReview(run.id)} />);
   };
   const visibleRows = rows.filter(row => !row.process);
@@ -752,7 +666,6 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
       approvalPending={approvalPending}
       stopping={stopping}
       offline={offline}
-      detailPlan={finished ? settledPlan : activePlan}
       onOpenReview={onOpenReview ? () => onOpenReview(run.id) : undefined}
       expanded={expanded || !!match}
       onExpandedChange={open => {
@@ -887,7 +800,6 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
         .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))} />}
       {run.status === "failed" && <p role="alert" data-i18n-preserve className="whitespace-pre-wrap break-words border-l-2 border-danger pl-3 text-[13.5px] leading-6 text-danger">{run.error.message}</p>}
       {runJobs?.(threadId, run.id)}
-      {historicalTasks}
     </div>
     {resumeDialog && run.status === "cancelled" && !offline && (
       <Dialog

@@ -138,33 +138,35 @@ function applyTurn(state: ExecutorState, active: ActiveAttempt, event: TurnScope
       yield* storeOperation(() => state.options.store.records?.tool(active.threadId, active.attemptId, call, reads, event.at));
     }
     projectTurnItem(state, active, event);
-    let planRevision: number | undefined;
     if (event.type === "turn.plan") {
-      try {
-        planRevision = state.options.store.recordPlanSnapshot?.({
-          threadId: active.threadId,
-          runId: active.runId,
-          attemptId: active.attemptId,
-          plan: event.plan,
-          at: event.at,
-        })?.revision;
-      } catch (error) {
-        yield* Effect.logWarning("记录任务计划快照失败", {
-          threadId: active.threadId,
-          runId: active.runId,
-          attemptId: active.attemptId,
-          error,
-        });
-      }
+      if (event.providerSessionId !== active.providerSessionId) return;
+      const { plan, at, providerTurnId } = event;
+      const snapshot = yield* storeOperation(() => state.options.store.recordPlanSnapshot?.({
+        threadId: active.threadId,
+        runId: active.runId,
+        attemptId: active.attemptId,
+        providerSessionId: active.providerSessionId,
+        providerThreadId: active.providerThreadId,
+        providerTurnId,
+        plan,
+        at,
+      })).pipe(Effect.catchDefect(error => Effect.logWarning("记录任务计划快照失败", {
+        threadId: active.threadId,
+        runId: active.runId,
+        attemptId: active.attemptId,
+        error,
+      }).pipe(Effect.as(null))));
+      if (!snapshot) return;
+      state.options.liveHub?.updatePlan(active.threadId, snapshot);
+    } else {
+      state.options.liveHub?.onSessionEvent({
+        threadId: active.threadId,
+        runId: active.runId,
+        attemptId: active.attemptId,
+        event,
+        pendingRequests: [],
+      });
     }
-    state.options.liveHub?.onSessionEvent({
-      threadId: active.threadId,
-      runId: active.runId,
-      attemptId: active.attemptId,
-      event,
-      pendingRequests: [],
-      ...(planRevision !== undefined && { planRevision }),
-    });
     if (event.type === "turn.terminal") return yield* finishTurn(state, active, event);
     if (event.type === "turn.started" || active.status === "dispatching") {
       yield* promoteToRunningLocked(state, active, event.providerTurnId, event.at, event.type === "turn.started" ? event.startedAt : null);

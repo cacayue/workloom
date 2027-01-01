@@ -11,7 +11,6 @@ const states = {
   stopped: [CircleStop, "cancelled", "text-muted"],
   interrupted: [CircleStop, "hostRestartInterrupted", "text-amber"],
   offline: [WifiOff, "processDisconnected", "text-amber"],
-  finalizing: [LoaderCircle, "taskProgressFinalizingNoPlan", "text-sage motion-safe:animate-spin motion-safe:[animation-duration:1.25s]"],
   phaseWaitingAnswer: [MessageCircle, "phaseWaitingAnswer", "text-amber"],
   phaseWaitingRequest: [MessageCircle, "phaseWaitingRequest", "text-amber"],
   phaseWaitingApproval: [ShieldCheck, "phaseWaitingApproval", "text-amber"],

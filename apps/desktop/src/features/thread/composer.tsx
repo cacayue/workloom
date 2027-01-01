@@ -604,6 +604,8 @@ export function ConnectedComposer({ editorRef, draftSession, previousMode, permi
         onRetry: () => { void target.retry(); },
       }}>
       <UnifiedComposer
+        stopControl={runControl?.mode === "stop" && (primary.mode === "steer" || primary.mode === "queue")
+          ? runControl : undefined}
         configure={configure}
         teamPicker={execution?.teamPicker}
         inputFeedback={<>
@@ -670,11 +672,12 @@ export interface UnifiedComposerTeamTrigger {
   readonly buttonId?: string | undefined;
 }
 
-export function UnifiedComposer({ editor, picker, primary, context, delivery, team, teamPicker, configure, inputFeedback }: {
+export function UnifiedComposer({ editor, picker, primary, stopControl, context, delivery, team, teamPicker, configure, inputFeedback }: {
   configure?: () => void;
   editor: Omit<TiptapComposerProps, "primaryAction" | "footerRight" | "footerLeft" | "compact" | "inlineReferences">;
   picker: ComponentProps<typeof ModelPicker>;
   primary: ComposerPrimaryActionProps;
+  stopControl?: ComposerRunControl | undefined;
   context?: ComposerContextStripProps;
   delivery?: ReactNode;
   team?: UnifiedComposerTeamTrigger | undefined;
@@ -735,11 +738,14 @@ export function UnifiedComposer({ editor, picker, primary, context, delivery, te
         instance={picker.providers.find(item => item.instanceId === picker.selection?.instanceId) ?? picker.providers[0]}
         onConfigure={configure} /> :
         <ModelPicker {...picker} returnFocusTarget={resolvedReturnFocusTarget} />}</>}
-      primaryAction={submit => <ComposerPrimaryAction {...primary}
-        type="button" onAction={primary.onAction ?? (invert => {
-        if (editor.draftSession) resolvedEditorRef.current?.focus();
-        submit(invert);
-      })} />}
+      primaryAction={submit => <>
+        {stopControl && <ComposerPrimaryAction mode="stop" type="button"
+          controlTarget={stopControl.target} onAction={stopControl.invoke} />}
+        <ComposerPrimaryAction {...primary} type="button" onAction={primary.onAction ?? (invert => {
+          if (editor.draftSession) resolvedEditorRef.current?.focus();
+          submit(invert);
+        })} />
+      </>}
     />
     {context && <ComposerContextStrip {...context} />}
   </>;

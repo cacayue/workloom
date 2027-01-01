@@ -40,7 +40,6 @@ interface Options {
   replyFooter?: FooterScene;
   recoveredCalls?: boolean;
   rejectPromotion?: boolean;
-  plan?: ThreadLiveSnapshot["plan"];
   calls?: ThreadLiveSnapshot["toolCalls"];
   projectInput?: boolean;
   loseQueueReceipt?: boolean;
@@ -171,7 +170,6 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
   function live(threadId: string): ThreadLiveSnapshot {
     return { threadId, runId: "run-2", attemptId: "attempt-2", providerId: "codex", startedAt: liveStartedAt, phase: pending.length ? "waiting_request" : "responding",
       reasonings: [{ providerTurnId: "turn-2", reasoningId: "step", text: "核对凭证与规则中的退款上限", streaming: false }],
-      ...(options.plan && { plan: options.plan }),
       toolCalls: options.calls ?? [{ providerTurnId: "turn-2", toolCallId: "read", name: "read_file", actionKind: "read", target: "rules/refund.md", status: "completed", detail: { output: "退款不得超过实付金额。" } }],
       streamingMessages: options.awaitingReply ? [] : [{ providerTurnId: "turn-2", role: "assistant", messageId: "reply", text: options.jointReview ? "已核对退款上限，正在检查导出凭证。" : team ? "正在验证跨日样本。" : storyReply }], pendingRequests: pending };
   }
@@ -633,7 +631,7 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
       const running = thread.id === activeId;
       const resumed = options.restartContinuation && thread.id === row.id;
       const extended = (resumed || options.history) && thread.id === row.id;
-      const run = { inputId: "input-2", id: "run-2", threadId: thread.id, createdAt: at, startedAt: (options.liveClock || options.projectInput || options.plan) && running ? liveStartedAt : at, ...((extended || running) && { firstContext: context("gpt-5.4") }) };
+      const run = { inputId: "input-2", id: "run-2", threadId: thread.id, createdAt: at, startedAt: (options.liveClock || options.projectInput) && running ? liveStartedAt : at, ...((extended || running) && { firstContext: context("gpt-5.4") }) };
       const hasRecordedExchange = Boolean(options.exchange?.promptFragments?.length && thread.id === row.id);
       const hasRecordedFollowUp = Boolean(hasRecordedExchange && options.history && !resumed);
       const steps = options.attempts ?? (hasRecordedExchange ? [[

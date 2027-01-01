@@ -21,7 +21,6 @@ const meta = {
       attempts: [scene === "queued" ? historyAttempts.slice(0, 1) : historyAttempts],
       replyText: longReply,
       exchange: { prompt: firstPrompt, followUp: nextPrompt, answer: scene === "complete" ? shortReply : partialReply },
-      plan: [{ step: "核对入账凭证", status: "completed" }, { step: "检查导出索引", status: "inProgress" }],
     });
   },
 } satisfies Meta<typeof StoryWorkspace>;

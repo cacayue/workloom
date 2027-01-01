@@ -1,9 +1,10 @@
 import type { TFunction } from "i18next";
 import {
-  timelineItemKey, type Attempt, type PendingRequest, type Run, type RunTimelineEntry, type ServerProvider,
+  timelineItemKey, type Attempt, type AttemptPlanSnapshot, type PendingRequest, type Run, type RunTimelineEntry, type ServerProvider,
   type ThreadLiveSnapshot, type ThreadSnapshotWithHistory, type ThreadToolCall,
 } from "@workloom/contracts";
 import { groupRuns, type AttributedToolCall } from "./stream-merge";
+import { selectCurrentTaskPlanSnapshot } from "./task-progress/derive-task-progress";
 import { elapsed } from "./run-evidence";
 
 export type ReviewActivity =
@@ -57,7 +58,17 @@ function activities(timeline: readonly RunTimelineEntry[], tools: ReadonlyMap<st
   });
 }
 
-export type ReviewExecution = { members: NonNullable<ThreadSnapshotWithHistory["delegations"]>["items"]; busy: string[]; reply: string; run: Run; attempts: readonly Attempt[]; activity: ReviewActivity[]; pending: PendingRequest[]; offset: number };
+export type ReviewExecution = {
+  members: NonNullable<ThreadSnapshotWithHistory["delegations"]>["items"];
+  busy: string[];
+  reply: string;
+  run: Run;
+  attempts: readonly Attempt[];
+  plansByAttempt?: Readonly<Record<string, AttemptPlanSnapshot>> | undefined;
+  activity: ReviewActivity[];
+  pending: PendingRequest[];
+  offset: number;
+};
 type ReviewRound = { question: string; source: "reviewNotice" | "reviewResume" | "reviewSteer" | "reviewRetryInput" | null; executions: ReviewExecution[] };
 
 // Use only the authorized thread view. Missing earlier inputs are not reconstructed.
@@ -93,11 +104,24 @@ export function projectRunReview(snapshot: ThreadSnapshotWithHistory, live: Thre
     }
     const activity = activities([...(active?.timelineOrder ?? []), ...(snapshot.timelineByRun?.[run.id] ?? [])], tools, pending);
     const attempts = attemptsByRun.get(run.id) ?? [];
+    const plansByAttempt: Record<string, AttemptPlanSnapshot> = {};
+    for (const attempt of attempts) {
+      const savedPlan = selectCurrentTaskPlanSnapshot({
+        threadId: snapshot.thread.id,
+        runId: run.id,
+        attemptId: attempt.id,
+        live: active && active.attemptId === attempt.id ? active : null,
+        plansByAttempt: snapshot.plansByAttempt,
+      });
+      if (savedPlan) {
+        plansByAttempt[attempt.id] = savedPlan;
+      }
+    }
     const activeRequests = [...pending.values()].filter(request => attempts.some(attempt => attempt.id === request.attemptId));
     const messages = messagesByRun.get(run.id) ?? [];
     const reply = reviewExcerpt(messages.findLast(message => message.role === "assistant")?.text ?? "");
     const busy = members.filter(member => member.parentRunId === run.id && member.status === "running").map(member => reviewExcerpt(member.title ?? member.role ?? ""));
-    const execution = { members, busy, reply, run, activity, attempts, pending: activeRequests, offset: offset + index };
+    const execution = { members, busy, reply, run, activity, attempts, ...(Object.keys(plansByAttempt).length > 0 && { plansByAttempt }), pending: activeRequests, offset: offset + index };
     const round = rounds.get(owner);
     if (round) round.executions.push(execution);
     else rounds.set(owner, {

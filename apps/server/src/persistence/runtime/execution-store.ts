@@ -430,13 +430,17 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       appendThreadEvent(db, threadId, { kind: "timelineItemRecorded", runId, item }, item.finishedAt ?? item.startedAt);
       return item;
     }),
-    recordPlanSnapshot: ({ threadId, runId, attemptId, plan, at }) => withWriteTx(db, db => {
+    recordPlanSnapshot: ({ threadId, runId, attemptId, providerSessionId, providerThreadId, providerTurnId, plan, at }) => withWriteTx(db, db => {
       if (records.blocked(threadId)) return null;
       const parsed = livePlanSchema.safeParse(plan);
       if (!parsed.success) return null;
       const owned = db.select({ id: attempts.id }).from(attempts)
         .innerJoin(runs, eq(attempts.runId, runs.id))
-        .where(and(eq(attempts.id, attemptId), eq(attempts.runId, runId), eq(runs.threadId, threadId)))
+        .where(and(eq(attempts.id, attemptId), eq(attempts.runId, runId), eq(runs.threadId, threadId),
+          eq(attempts.providerSessionId, providerSessionId), eq(attempts.providerThreadId, providerThreadId),
+          or(isNull(attempts.providerTurnId), eq(attempts.providerTurnId, providerTurnId)),
+          eq(attempts.dispatchKind, "possiblyDelivered"), isNull(attempts.nativeOutcome),
+          isNull(attempts.lostAt), isNull(runs.finishedAt)))
         .get();
       if (!owned) return null;
       const existing = planProjection(db, threadId, runId)[attemptId];

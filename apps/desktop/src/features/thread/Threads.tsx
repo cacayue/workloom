@@ -282,19 +282,19 @@ const ConversationBody = memo(function ConversationBody({ tasks, managesDecision
       ]}
     />
   );
-  const offline = !!props.model.hostOffline;
+  const hostOffline = !!props.model.hostOffline;
   const denied = isAccessDenied(error?.cause) || isThreadNotFound(error?.cause);
-  const requestOffline = offline || (!!error && !denied);
-  const banners = (error || projectsFailed || offline) ? (
+  const offline = hostOffline || (!!error && !denied);
+  const banners = (error || projectsFailed || hostOffline) ? (
     <>
       {denied ? <ConversationReadFeedback state={{ kind: "revoked" }} />
-        : offline ? <Banner role="alert" tone="amber">{tErr("reconnect")}</Banner>
+        : hostOffline ? <Banner role="alert" tone="amber">{tErr("reconnect")}</Banner>
         : error && !(error.cause instanceof ThreadStreamDisconnected) && (!snapshot || error.cause instanceof ThreadAccessRecheckError)
           ? <ConversationReadFeedback state={isAccessDenied(error.cause) ? { kind: "revoked" } : {
             kind: "failed", stage: error.cause instanceof ThreadAccessRecheckError ? "access" : "snapshot", retry: () => refresh(true),
           }} />
           : error && <Banner role="alert" tone="amber">{renderReconnectError ? renderReconnectError(error.cause) : tErr("reconnect")}</Banner>}
-      {!offline && projectsFailed && <Banner role="alert" tone="amber">{t("projectsReadFailed")}</Banner>}
+      {!hostOffline && projectsFailed && <Banner role="alert" tone="amber">{t("projectsReadFailed")}</Banner>}
     </>
   ) : null;
 
@@ -443,7 +443,7 @@ const ConversationBody = memo(function ConversationBody({ tasks, managesDecision
                     request={request}
                     sourceLabel={t("decisionSourceMain")}
                     sourceKind="main"
-                    offline={requestOffline}
+                    offline={offline}
                     disabled={!requestsReady}
                     refresh={refresh}
                     onResolved={decision => {

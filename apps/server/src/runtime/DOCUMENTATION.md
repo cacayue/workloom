@@ -12,6 +12,14 @@ recheck_when: context-continuity.ts、board-source.ts、mcp-session-registry.ts�
 
 Run/Attempt 的状态变更通过 [RuntimeStores](../shared/ports/runtime-stores.ts) 写入。命令受理由 [createSendCommandStore](../persistence/runtime/runtime-store.ts) 入库，执行事实由 [createRuntimeExecutionStore](../persistence/runtime/execution-store.ts) 入库。实时快照由内存中的 [LiveStreamHub](live-stream-hub.ts) 发布。
 
+### 任务计划
+
+[会话事件泵](session-entry.ts) 按接收顺序消费事件，[执行器](attempt-events.ts) 核对线程、Run、Attempt、Provider 会话及原生回合，在该 Attempt 的锁内处理更新和终态。Codex 与 ACP 的计划通知均无源序号；Host 的 revision 只表示成功记录的版本。终态之后的计划不写入。拒绝、回滚或失败的写入不会发布新计划，也不会清掉上一版。
+
+- **当前计划**：`GET /api/threads/:threadId/stream?afterSeq=<throughSeq>` 的 `live.snapshot.snapshot` 带 Host 指定的当前 `threadId/runId/attemptId`，计划写入成功后同时带 `plan` 与 `planRevision`。当前身份不依赖已加载的历史页；`live.terminal` 关闭对应 Attempt 的实时状态，重订阅无活动派发时收到 `snapshot: null`。
+- **历史计划**：`GET /api/threads/:threadId` 的 `plansByAttempt[attemptId]` 为 `{runId, attemptId, revision, plan, updatedAt}`，按返回的 Run 窗口读取；历史分页用同一快照接口的 `includeHistory=true&runsLimit=…&runsOffset=…`。从快照的 `throughSeq` 接续 `sync.event` 的 `entry.change.kind === "planUpdated"`，`entry.at` 即该版的 `updatedAt`；收到 `sync.resync_required` 后重新读快照并订阅。不要把 revision 当作会话游标。
+- **合并规则**：同一 Attempt 只接受更高 revision；同内容不产生新 revision 或计划更新帧。`plan: []` 是有版本的清空，缺字段才是无计划记录。原轮续跑以实际 Attempt 身份区分，新 Attempt 不继承上一轮计数；历史始终读取指定 Attempt 的最后版本，不能回退到最近的非空计划。计划列表项仍是 `{step, status}`，三态为 `pending | inProgress | completed`，不改变运行终态。
+
 ## 依赖方向与外部契约
 
 ### 分支历史与原生接续

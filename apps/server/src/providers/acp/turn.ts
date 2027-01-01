@@ -18,6 +18,7 @@ import type {
 const cancelled: RequestPermissionResponse = {
   outcome: { outcome: "cancelled" },
 };
+const MAX_REMOVED_PLAN_IDS = 1024;
 function selected(optionId: string): RequestPermissionResponse {
   return { outcome: { outcome: "selected", optionId } };
 }
@@ -44,6 +45,19 @@ export function begin(
   const tools = new Map<string, ToolCallUpdate>();
   const compactionSummaries = new Map<string, string>();
   const plans = new Map<string | null, LivePlan>();
+  // Remember only recent removals in this turn; the Host decides if a replay advances revision.
+  const removedPlanIds = new Set<string>();
+  function removePlan(id: string | null) {
+    const removed = plans.delete(id);
+    if (id === null) return removed;
+    if (!removed) return removedPlanIds.has(id);
+    removedPlanIds.add(id);
+    if (removedPlanIds.size > MAX_REMOVED_PLAN_IDS) {
+      const oldest = removedPlanIds.values().next().value;
+      if (oldest !== undefined) removedPlanIds.delete(oldest);
+    }
+    return true;
+  }
   const running = new Set<string>();
   let stopping = false,
     ended = false,
@@ -168,16 +182,23 @@ export function begin(
       return;
     }
     if (u.sessionUpdate === "plan" || u.sessionUpdate === "plan_update" || u.sessionUpdate === "plan_removed") {
-      const id = u.sessionUpdate === "plan" ? null : u.sessionUpdate === "plan_removed" ? u.planId : u.plan.planId;
-      const entries = u.sessionUpdate === "plan" ? u.entries
-        : u.sessionUpdate === "plan_update" && u.plan.type === "items" && isPlanEntries(u.plan.entries) ? u.plan.entries : [];
-      const plan = entries.flatMap<LivePlan[number]>(({ content, status }) => {
-        if (status === "in_progress") return [{ step: content, status: "inProgress" }];
-        if (status === "completed" || status === "pending") return [{ step: content, status }];
-        return [];
-      });
-      if (plan.length) plans.set(id, plan);
-      else plans.delete(id);
+      if (u.sessionUpdate === "plan_removed") {
+        if (!removePlan(u.planId)) return;
+      } else {
+        const id = u.sessionUpdate === "plan" ? null : u.plan.planId;
+        const entries = u.sessionUpdate === "plan" ? u.entries : u.plan.type === "items" ? u.plan.entries : undefined;
+        if (!isPlanEntries(entries)) return;
+        const plan: LivePlan[number][] = [];
+        for (const { content, status } of entries) {
+          if (status === "in_progress") plan.push({ step: content, status: "inProgress" });
+          else if (status === "completed" || status === "pending") plan.push({ step: content, status });
+          else if (status !== "cancelled") return;
+        }
+        if (plan.length) {
+          plans.set(id, plan);
+          if (id !== null) removedPlanIds.delete(id);
+        } else removePlan(id);
+      }
       publish({ ...envelope(), type: "turn.plan", plan: Array.from(plans.values()).flat() });
       return;
     }
