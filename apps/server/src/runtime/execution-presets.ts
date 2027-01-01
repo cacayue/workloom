@@ -52,7 +52,7 @@ function repairPath(reason: string, ids: { presetId?: string; crewId?: string })
   };
 }
 
-export const PRESET_RUNTIME_RESELECTION_REQUIRED = "runtime_mode_reselection_required";
+const PRESET_RUNTIME_RESELECTION_REQUIRED = "runtime_mode_reselection_required";
 
 function requirePresetRuntimeReselection(): ExecutionPresetError {
   return new ExecutionPresetError("conflict", "Preset:RuntimeModeReselectionRequired", "请在预设设置中重新选择实例、模型和固定运行权限。");
