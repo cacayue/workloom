@@ -1,7 +1,7 @@
 ---
 milestone: M1.11
 feature: bugfix
-status: open
+status: verifying
 ref: https://github.com/cacayue/workloom/issues/867
 ---
 
@@ -21,4 +21,8 @@ ref: https://github.com/cacayue/workloom/issues/867
 
 待同构 Story 审查与隔离 Host 实测。
 
-首版 Features/Project Git Adoption：Settings 深色 400、Conversation 浅色 1440、Saved 浅色 400。模拟确认、撤销、等待中换目录、任务结束、刷新重试；读回输入框保留草稿。首次 lint 与类型检查失败，修正实时提示语义、可选属性和翻译命名空间后 check:fast、tokens:check、Storybook 构建通过。待人工签字；未接正式入口，未验 Host。
+首版 Features/Project Git Adoption：Settings 深色 400、Conversation 浅色 1440、Saved 浅色 400。模拟确认、撤销、等待中换目录、任务结束、刷新重试；读回输入框保留草稿。首次 lint 与类型检查失败，修正实时提示语义、可选属性和翻译命名空间后 check:fast、tokens:check、Storybook 构建通过。该阶段未接正式入口。
+
+用户已在 #867 对话明确签字通过 9598103ba 的设置与对话 Story，授权正式接线。首次独立审查发现等待期间 A → B → A 及失败重读可能重交；修正后分别核对绑定与请求数。
+
+隔离 Host + 受控 Provider + 实际桌面 Web：运行中初始化 Git，等待结束后 main、空 HEAD 与草稿同时可见。A → B → A 探测后等待结束，项目仓库身份仍为空；手动再确认后原线程接收续发。模拟首次 POST 503，点重试后 POST 总数仍为 1。首次快检默认临时目录上层有 .git，8 项失败；独立临时目录全检 434 项通过。SQLite 历史迁移回放通过。待独立复验。

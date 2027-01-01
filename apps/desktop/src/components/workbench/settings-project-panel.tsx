@@ -10,7 +10,8 @@ import { Check, Copy } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { SettingsSwitch } from "@/components/ui/settings-control-rows";
+import { ProjectManagementRows } from "./project-git-adoption";
+import { useGitAdoption } from "@/features/thread/use-git-adoption";
 import { FormField } from "@/components/ui/form-field";
 import { SettingsSelectRow } from "@/components/ui/settings-primitives";
 import { SettingsSelect } from "@/components/ui/settings-control-rows";
@@ -59,6 +60,7 @@ export function SelectedProjectPanel({
     ? instances.find((i) => i.instanceId === selection.instanceId)
     : instances.find((i) => i.enabled);
   const archived = asset.project.status === "archived";
+  const adoption = useGitAdoption(asset.project, !archived);
 
   const [editing, setEditing] = useState(false);
   const customModel = !!values["project:" + asset.project.id];
@@ -146,25 +148,6 @@ export function SelectedProjectPanel({
             </Button>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-2 pb-5">
-          <code className="min-w-0 break-all font-mono-code text-xs text-secondary">
-            <span className="sr-only">{t("settings:projectDirectory")}: </span>
-            {asset.project.workspaceRoot}
-          </code>
-          <Button
-            size="iconSm"
-            variant="outline"
-            aria-label={t("workbench:copyProjectPath")}
-            onClick={() => onCopy(asset.project.workspaceRoot)}
-          >
-            {copiedPath === asset.project.workspaceRoot ? (
-              <Check className="size-3.5 text-sage" aria-hidden="true" />
-            ) : (
-              <Copy className="size-3.5" aria-hidden="true" />
-            )}
-          </Button>
-        </div>
-
         <fieldset disabled={archived} className="min-w-0 pb-3">
           <legend className="sr-only">{t("settings:projectOverrides")}</legend>
           <ModelPicker scope={scope} inherit groupReset />
@@ -241,35 +224,16 @@ export function SelectedProjectPanel({
             );
           })}
         </fieldset>
-        <details className="settings-disclosure border-t border-hairline py-3">
-          <summary className="settings-fold px-0 text-page-title">
-            {t("settings:manageWorktrees")}{" "}
-            <span className="text-muted">
-              {asset.slotsReadFailure ? "" : asset.slots.filter((slot) => usableSlot(slot, asset.project)).length}
-            </span>
-          </summary>
-          <ProjectWorktreesSection
-            project={asset.project}
-            slots={asset.slots}
-            busySlots={asset.busySlots}
-            archived={archived}
-            slotsStatus={asset.slotsStatus}
-            pending={asset.slotsPending}
-            readFailure={asset.slotsReadFailure}
-            copiedPath={copiedPath}
-            onCopy={onCopy}
-            projectGit={asset.projectGit}
-            dirtySlots={asset.dirtySlots}
-            actionError={asset.actionError}
-            onCleanWorktree={onCleanWorktree}
-          />
-        </details>
       </div>
-
-      <details open={archived} className="settings-disclosure border-t border-hairline py-3">
-        <summary className="settings-fold px-0 text-page-title">{t("workbench:projectManagement")}</summary>
-        {!archived && (
-          <div className="ml-auto flex items-center gap-4">
+      <h2 className="py-3 text-page-title">{t("workbench:projectManagement")}</h2>
+      <ProjectManagementRows
+        name={asset.project.name}
+        path={asset.project.workspaceRoot}
+        pinned={asset.pinned}
+        archived={archived}
+        onPin={onPin}
+        recovery={adoption}
+        rename={!archived && <>
             <Button
               size="xs"
               variant="ghost"
@@ -281,12 +245,6 @@ export function SelectedProjectPanel({
             >
               {t("settings:editName")}
             </Button>
-            <label className="flex cursor-pointer items-center gap-3 text-ui">
-              {t("workbench:pinInSidebar")}
-              <SettingsSwitch checked={asset.pinned} onCheckedChange={onPin} />
-            </label>
-          </div>
-        )}
         {editing && !archived && (
           <div className="p-3">
             <form
@@ -316,10 +274,49 @@ export function SelectedProjectPanel({
             </form>
           </div>
         )}
-        {!archived && (
-          <ProjectDirectoryAction key={asset.project.id + asset.project.workspaceRoot} project={asset.project} />
-        )}
-        <div className="flex flex-col gap-2 px-1 pt-4 sm:flex-row sm:items-center sm:justify-between">
+        </>}
+        directory={<div className="flex min-w-0 flex-wrap items-center gap-2">
+          <Button
+            size="iconSm"
+            variant="outline"
+            aria-label={t("workbench:copyProjectPath")}
+            onClick={() => onCopy(asset.project.workspaceRoot)}
+          >
+            {copiedPath === asset.project.workspaceRoot ? (
+              <Check className="size-3.5 text-sage" aria-hidden="true" />
+            ) : (
+              <Copy className="size-3.5" aria-hidden="true" />
+            )}
+          </Button>
+          {!archived && <ProjectDirectoryAction key={asset.project.id + asset.project.workspaceRoot} project={asset.project} />}
+        </div>}
+        worktrees={
+        <details className="settings-disclosure border-t border-hairline py-3">
+          <summary className="settings-fold px-0 text-page-title">
+            {t("settings:manageWorktrees")}{" "}
+            <span className="text-muted">
+              {asset.slotsReadFailure ? "" : asset.slots.filter((slot) => usableSlot(slot, asset.project)).length}
+            </span>
+          </summary>
+          <ProjectWorktreesSection
+            project={asset.project}
+            slots={asset.slots}
+            busySlots={asset.busySlots}
+            archived={archived}
+            slotsStatus={asset.slotsStatus}
+            pending={asset.slotsPending}
+            readFailure={asset.slotsReadFailure}
+            copiedPath={copiedPath}
+            onCopy={onCopy}
+            projectGit={asset.projectGit}
+            dirtySlots={asset.dirtySlots}
+            actionError={asset.actionError}
+            onCleanWorktree={onCleanWorktree}
+          />
+        </details>
+        }
+        archive={
+        <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0 space-y-0.5">
             <p className="text-xs text-secondary">
               {archived
@@ -351,7 +348,8 @@ export function SelectedProjectPanel({
             </div>
           )}
         </div>
-      </details>
+        }
+      />
     </div>
   );
 }

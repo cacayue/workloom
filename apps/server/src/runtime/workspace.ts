@@ -43,6 +43,12 @@ async function hasGitMarker(path: string) {
   }
 }
 
+async function directoryKey(path: string) {
+  const info = await lstat(path, { bigint: true });
+  if (!info.isDirectory() || !info.ino || !info.birthtimeNs) return null;
+  return [info.dev, info.ino, info.birthtimeNs].join(":");
+}
+
 async function checkoutIdentity(root: string) {
   try {
     let top: string;
@@ -61,8 +67,10 @@ async function checkoutIdentity(root: string) {
   }
 }
 
-async function inspectCheckout(root: string, project: Pick<Project, "workspaceRoot" | "repositoryIdentity">, mode: RuntimeMode) {
+async function inspectCheckout(root: string, project: Pick<Project, "workspaceRoot" | "repositoryIdentity"> & { directoryIdentity?: string | null }, mode: RuntimeMode) {
   if (await directory(root, mode) !== root) throw unavailable(root === project.workspaceRoot ? "pathChanged" : undefined);
+  if (root === project.workspaceRoot && project.directoryIdentity && await directoryKey(root) !== project.directoryIdentity)
+    throw unavailable("pathChanged");
   if (await checkoutIdentity(root) !== project.repositoryIdentity) throw unavailable("repositoryMismatch");
   if (project.repositoryIdentity === null) {
     if (root !== project.workspaceRoot) throw unavailable();
@@ -84,9 +92,11 @@ export function createWorkspace(store: WorkspaceStore, settings?: () => ServerSe
   async function inspectProject(workspaceRoot: string) {
     const expanded = nonRootPath(expandHomePath(workspaceRoot));
     const root = nonRootPath(await directory(expanded, "read-only"));
+    const directoryIdentity = await directoryKey(root);
     const repositoryIdentity = await checkoutIdentity(root);
     if (repositoryIdentity !== null) await inspectCheckout(root, { workspaceRoot: root, repositoryIdentity }, "read-only");
-    return { workspaceRoot: root, repositoryIdentity };
+    if (directoryIdentity !== await directoryKey(root)) throw unavailable("pathChanged");
+    return { workspaceRoot: root, repositoryIdentity, directoryIdentity };
   }
   async function registerProject({ name, workspaceRoot }: { name: string; workspaceRoot: string }) {
     return store.registerProject({ name: name.trim(), ...await inspectProject(workspaceRoot) });
@@ -128,6 +138,18 @@ export function createWorkspace(store: WorkspaceStore, settings?: () => ServerSe
       }
       await created.unlock().catch(error => console.warn("Thread isolation committed; could not unlock worktree", created.slot.id, error));
       return thread;
+    },
+    async adoptionTarget(id: string) {
+      const project = store.getProject(id);
+      const root = project.workspaceRoot;
+      if (project.repositoryIdentity !== null || project.status !== "active") return null;
+      const marker = join(root, ".git");
+      const metadata = await directoryKey(marker).catch(() => null);
+      if (!metadata || await realpath(root) !== root) return null;
+      const next = await inspectProject(root);
+      if (!next.directoryIdentity || next.repositoryIdentity !== marker || await directoryKey(marker) !== metadata) return null;
+      const target = JSON.stringify([id, root, project.directoryIdentity, next.directoryIdentity, metadata]);
+      return { target, next, automatic: project.directoryIdentity === next.directoryIdentity };
     },
     listProjects: store.listProjects,
     ...worktrees,

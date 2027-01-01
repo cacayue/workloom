@@ -1,4 +1,6 @@
 import { MaterialPortal } from "@/components/ui/material-portal";
+import { ProjectRecoveryNotice } from "./project-recovery-notice";
+import { useGitAdoption } from "./use-git-adoption";
 import { ProjectDirectoryAction } from "@/features/thread/project-directory-action";
 import { Input } from "@base-ui/react/input";
 import { Popover } from "@base-ui/react/popover";
@@ -69,6 +71,7 @@ export function ComposerBranchControl({
 }: ComposerBranchControlProps) {
   const { t } = useTranslation("workbench");
   const [open, setOpen] = useState(false);
+  const adoption = useGitAdoption(project, open && !!rootUnavailable && !selectedSlotId);
   const [query, setQuery] = useState("");
   const [choosingIsolation, setChoosingIsolation] = useState(false);
   const showingBases = isolateInWorktree || (canIsolate && choosingIsolation);
@@ -197,7 +200,7 @@ export function ComposerBranchControl({
               />
             </div>
 
-            {error && (
+            {error && !adoption && (
               <div role="alert" className="flex items-center justify-between gap-2 border-b border-hairline bg-danger-soft px-2.5 py-2 text-xs text-danger">
                 <span className="flex min-w-0 items-center gap-1.5">
                   <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
@@ -214,7 +217,8 @@ export function ComposerBranchControl({
 
             {rootUnavailable && !selectedSlotId && (
               <div className="flex flex-wrap px-2.5 py-2">
-                <ProjectDirectoryAction key={project.id + project.workspaceRoot} project={project} recovery />
+                {adoption ? <ProjectRecoveryNotice message={adoption} path={project.workspaceRoot} /> :
+                  <ProjectDirectoryAction key={project.id + project.workspaceRoot} project={project} recovery />}
               </div>
             )}
             {dirtyInMain && (

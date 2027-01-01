@@ -3,7 +3,8 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { TiptapComposer, type ComposerFocusHandle } from "@/features/thread/tiptap-composer";
-import { ProjectManagementRows, ProjectRecoveryNotice } from "./project-git-adoption";
+import { ProjectRecoveryNotice } from "@/features/thread/project-recovery-notice";
+import { ProjectManagementRows } from "./project-git-adoption";
 
 const [project] = projectsContract.list["~orpc"].outputSchema!.parse([
   { id: "car", name: "Car", workspaceRoot: "/work/Projects/Game/Car", repositoryIdentity: null, status: "active" },

@@ -1,5 +1,7 @@
 import { useModelPreview } from "./use-model-preview";
 import { MaterialPortal } from "@/components/ui/material-portal";
+import { ProjectRecoveryNotice } from "./project-recovery-notice";
+import { useGitAdoption } from "./use-git-adoption";
 import { ProjectDirectoryAction } from "@/features/thread/project-directory-action";
 import { useUiStore } from "@/stores/ui-store";
 import { providerCheckPending } from "@/lib/provider-check";
@@ -438,6 +440,7 @@ export function ConnectedComposer({ draftSession, scopedApproval, previousMode, 
   olderPrompts?: (() => Promise<readonly string[]>) | undefined;
 }) {
   const { t } = useTranslation("workbench");
+  const adoption = useGitAdoption(project, !thread?.worktreeId && !unconfirmed && !!(branchControl?.rootUnavailable || worktreeIssue));
   const editingQueue = !draftSession;
   const upload = useAttachmentInput(attachments, changeAttachments, sending && editingQueue, frozenAttachments);
   const composerAnchor = useRef<HTMLDivElement>(null);
@@ -574,10 +577,11 @@ export function ConnectedComposer({ draftSession, scopedApproval, previousMode, 
       </p>}
       {recoveryShown && <div id={issueId} className="mb-2">{recovery}</div>}
       {/* Focus refetch clears the error while the native picker returns. Keep its owner mounted. */}
-      {project && project.status !== "archived" && !thread?.worktreeId && !unconfirmed && <ProjectDirectoryAction key={project.id + project.workspaceRoot}
+      {adoption && !recoveryShown && <div id={issueId} className="mb-3"><ProjectRecoveryNotice message={adoption} path={project?.workspaceRoot} /></div>}
+      {!adoption && project && project.status !== "archived" && !thread?.worktreeId && !unconfirmed && <ProjectDirectoryAction key={project.id + project.workspaceRoot}
         project={project} recovery visible={target.unavailable || !!branchControl?.rootUnavailable}
         collapsed={recoveryShown} />}
-      {!recoveryShown && worktreeIssue && <p id={issueId} role="alert" className="mb-2 rounded-md border border-hairline bg-surface px-3 py-2 text-[12px] text-amber">{worktreeIssue}</p>}
+      {!adoption && !recoveryShown && worktreeIssue && <p id={issueId} role="alert" className="mb-2 rounded-md border border-hairline bg-surface px-3 py-2 text-[12px] text-amber">{worktreeIssue}</p>}
       {!policyState && !providersLoading && selection && providers.some(p => p.instanceId === selection.instanceId && p.status === "ready") && !allowed.includes(mode) && (
         <output className="mb-2 block text-xs text-amber">{chosen?.readonly ? t("readOnlyUnsupported") : allowed.length ? t("permissionConflict", {
           requested: t(permissionCopy[mode][0]),

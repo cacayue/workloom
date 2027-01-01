@@ -367,11 +367,11 @@ export interface WorkspaceStore {
   readonly recordFork: (sourceId: string, runId: string, turnNumber: number, childId: string, providerThreadId: string, context: FirstExecutionContext, at: string) => ThreadSummary;
   readonly projectThreadIds: (id: ProjectId) => ThreadId[];
   readonly listProjects: () => Project[];
-  readonly getProject: (id: ProjectId) => Project;
-  readonly relocateProject: (id: ProjectId, expectedRoot: string, next: Pick<Project, "workspaceRoot" | "repositoryIdentity">, verifiedAlias?: string) => Project;
+  readonly getProject: (id: ProjectId) => Project & { directoryIdentity?: string | null };
+  readonly relocateProject: (id: ProjectId, expectedRoot: string, next: Pick<Project, "workspaceRoot" | "repositoryIdentity"> & { directoryIdentity?: string | null }, verifiedAlias?: string) => Project;
   readonly renameProject: (id: ProjectId, name: string) => Project;
   readonly setProjectStatus: (id: ProjectId, status: Project["status"]) => Project;
-  readonly registerProject: (input: Omit<Project, "id" | "status">) => Project;
+  readonly registerProject: (input: Omit<Project, "id" | "status"> & { directoryIdentity?: string | null }) => Project;
   readonly deleteSlot: (id: string) => void;
   readonly releasedDelegation: (projectId: ProjectId, worktreeId: string, path: string) => string | undefined;
   readonly requireCheckoutIdle: (projectId: ProjectId, worktreeId: string | null, path: string) => void;

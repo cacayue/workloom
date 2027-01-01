@@ -110,7 +110,7 @@ export function useConversationController({ model, actions, stream }: {
   const stopAttemptRef = useRef(0);
   const [stopRequest, setStopRequest] = useState<StopRequestState>();
   const [actionFailure, setActionFailure] = useState<{ target: string | undefined; failure: ActionFailure } | null>(null);
-  const [blockedSlot, setBlockedSlot] = useState<Pick<ThreadSummary, "id" | "projectId" | "worktreeId">>();
+  const [blockedSlot, setBlockedSlot] = useState<Pick<ThreadSummary, "id" | "projectId" | "worktreeId"> & { observedAt: number }>();
   const currentTarget = id ?? draftId;
   const setFailure = (failure: ActionFailure | null) =>
     setActionFailure(failure ? { target: currentTarget, failure } : null);
@@ -133,12 +133,15 @@ export function useConversationController({ model, actions, stream }: {
   const prepareFailed = lastRun?.status === "failed" && lastRun.error.code === slotErrorCode
     && thread?.projectId === lastRun.firstContext?.projectId && thread?.worktreeId === lastRun.firstContext?.worktreeId
     && thread && thread.updatedAt <= lastRun.finishedAt;
+  // A fresh main-checkout read supersedes a previous preparation rejection, never a slot failure.
+  const recoveredRoot = !binding?.worktreeId && overview.isSuccess && overview.dataUpdatedAt > (blockedSlot?.id === id ? blockedSlot.observedAt : 0) &&
+    overview.data.isGit && !!project?.repositoryIdentity && overview.isFetchedAfterMount;
   const slotInvalid = !!binding?.projectId && (
     project?.status === "archived" || (projectsRead && !project)
     || (!binding.worktreeId && isWorkspaceUnavailable(overview.error))
     || !!binding.worktreeId && slotsRead.isSuccess && (!slot || !!project && !usableSlot(slot, project))
-    || !!blockedSlot && blockedSlot.id === id && blockedSlot.projectId === binding.projectId && blockedSlot?.worktreeId === binding.worktreeId
-    || prepareFailed
+    || !recoveredRoot && !!blockedSlot && blockedSlot.id === id && blockedSlot.projectId === binding.projectId && blockedSlot?.worktreeId === binding.worktreeId
+    || !recoveredRoot && prepareFailed
   );
   const recoveryId = draft.pendingCommand?.commandId ?? draft.commandId;
   const originalBinding = draft.pendingBinding;
@@ -588,8 +591,9 @@ export function useConversationController({ model, actions, stream }: {
           return next;
         });
         if (error instanceof ApiClientError && error.errorInfo.code === slotErrorCode) {
-          setBlockedSlot({ id, projectId: thread.projectId, worktreeId: thread.worktreeId });
-          if (project) void client.invalidateQueries({ queryKey: slotsQuery(project.id).queryKey });
+          setBlockedSlot({ id, projectId: thread.projectId, worktreeId: thread.worktreeId, observedAt: Date.now() });
+          if (project) void client.invalidateQueries({ queryKey: thread.worktreeId ? slotsQuery(project.id).queryKey :
+            apiQuery.projects.gitOverview.key({ input: { params: { projectId: project.id } } }) });
         }
         setFailure({ ...toThreadFailure(rejected ? "sendRejected" : "sendUnconfirmed", error), commandId });
       } finally {
@@ -716,7 +720,8 @@ export function useConversationController({ model, actions, stream }: {
   );
   const rejectedModel = recordedFailure?.code === RUNTIME_ERROR_CODES.ModelUnavailable ? recordedFailure.commandId : undefined;
   // Keep the rejection, but do not ask the user to sign in again after recovery.
-  const failure = rejectedModel && recordedFailure?.params?.reason === "unauthenticated" &&
+  const failure = recoveredRoot && recordedFailure?.code === slotErrorCode && recordedFailure.kind === "sendRejected"
+    ? undefined : rejectedModel && recordedFailure?.params?.reason === "unauthenticated" &&
     currentProvider?.auth.status === "authenticated" && currentModel && modeAllowed && !staleOptions
     ? { kind: recordedFailure.kind, commandId: rejectedModel, params: recordedFailure.params }
     : recordedFailure;

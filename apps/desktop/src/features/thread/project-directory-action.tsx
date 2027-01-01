@@ -42,7 +42,7 @@ export function ProjectDirectoryAction({ project, recovery = false, visible = tr
     </details> : button;
   }
   return <span className="flex min-w-0 basis-full flex-wrap items-center gap-2 text-xs text-secondary">
-    <span className="w-full break-all">{t("changeRootFrom", { path: project.workspaceRoot })}</span>
+    {recovery && <span className="w-full break-all">{t("changeRootFrom", { path: project.workspaceRoot })}</span>}
     <Input aria-label={t("newProjectRoot")} placeholder={t("newProjectRoot")} value={path}
       className="w-full min-w-0 rounded border border-hairline bg-surface px-2 py-1 text-primary"
       disabled={save.isPending} onChange={event => setPath(event.target.value)} />
