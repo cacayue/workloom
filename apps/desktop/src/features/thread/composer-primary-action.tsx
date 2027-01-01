@@ -12,7 +12,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/cn";
-import type { ComposerRunControl } from "./composer-action";
 
 export type ComposerPrimaryActionMode =
   | "send"
@@ -70,19 +69,6 @@ function releaseActionFocus(button: HTMLButtonElement | null) {
       button.closest<HTMLElement>("[data-composer-footer]")?.focus({ preventScroll: true });
     }
   };
-}
-
-export function RunningDraftStop({ control }: { control: ComposerRunControl }) {
-  const { t } = useTranslation("workbench");
-  return (
-    <Tooltip content={t(control.cancelHeld ? "cancelHeldHint" : "stopCurrentHint")} side="top">
-      <Button type="button" variant="ghost" size="iconSm" className="rounded-full text-danger hover:bg-danger-soft"
-        ref={releaseActionFocus} key={control.target} data-run-control="" aria-label={t(control.cancelHeld ? "cancelHeld" : "stopCurrent")}
-        onMouseDown={event => event.preventDefault()} onClick={control.invoke}>
-        <Square className="size-3 fill-current" aria-hidden />
-      </Button>
-    </Tooltip>
-  );
 }
 
 export function ComposerPrimaryAction({

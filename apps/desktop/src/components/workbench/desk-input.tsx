@@ -1,4 +1,4 @@
-import { useContext, useState, useRef, useMemo, useEffect } from "react";
+import { useState, useRef, useMemo, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import {
   CODEX_REASONING_OPTION_ID,
@@ -6,7 +6,6 @@ import {
   type RuntimeMode,
 } from "@workloom/contracts";
 import { UnifiedComposer } from "@/features/thread/composer";
-import { LegacyComposerMode } from "@/features/thread/inline-reference-chip";
 import {
   AttachmentTray,
   type TrayItem,
@@ -99,7 +98,6 @@ export function DeskInput({
   cancel: () => void;
 }) {
   const { t } = useTranslation("workbench");
-  const legacyComposer = useContext(LegacyComposerMode);
   const [base, write] = useState<Draft>({ text: "" }),
     [revision, revise] = useState<Draft>();
   const draft = editing !== undefined ? (revision ?? { text: editing }) : base;
@@ -421,7 +419,6 @@ export function DeskInput({
                   label: p.name,
                   status: "active",
                 })),
-                { trailingSpace: legacyComposer },
               ),
             );
             showTeam(false);
