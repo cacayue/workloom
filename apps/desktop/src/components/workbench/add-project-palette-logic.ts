@@ -53,16 +53,6 @@ export function splitBrowsePath(rawInput: string, separator: "/" | "\\" = "/"): 
   };
 }
 
-export function abbreviateHomePath(fullPath: string, homeDir: string, separator: "/" | "\\" = "/"): string {
-  const cleanHome = homeDir.replace(/[\\/]+$/, "");
-  if (!cleanHome) return fullPath;
-  if (fullPath === cleanHome) return `~${separator}`;
-  if (fullPath.startsWith(cleanHome + separator)) {
-    return `~${separator}${fullPath.slice(cleanHome.length + 1)}`;
-  }
-  return fullPath;
-}
-
 export function ensureTrailingSeparator(path: string, separator: "/" | "\\" = "/"): string {
   if (!path) return `~${separator}`;
   return path.endsWith("/") || path.endsWith("\\") ? path : `${path}${separator}`;
@@ -165,13 +155,12 @@ export type BrowseSubmitAction =
  */
 export function resolveBrowseAction(input: {
   readonly result: DirectoryBrowseResult | null;
-  readonly isStale: boolean;
   readonly split: SplitBrowsePath;
   readonly visibleEntries: readonly DirectoryBrowseEntry[];
   readonly exactEntry: DirectoryBrowseEntry | null;
 }): BrowseSubmitAction | null {
-  const { result, isStale, split, visibleEntries, exactEntry } = input;
-  if (!result || isStale || result.status !== "ready") return null;
+  const { result, split, visibleEntries, exactEntry } = input;
+  if (!result || result.status !== "ready") return null;
   if (split.hasTrailingSeparator) {
     return isRootDirectory(result.currentPath) ? null : { kind: "register", path: result.currentPath };
   }

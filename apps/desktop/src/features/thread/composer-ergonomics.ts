@@ -12,38 +12,14 @@ import {
   type ThreadSnapshotWithHistory,
 } from "@workloom/contracts";
 import { useCallback, useEffect, useRef, type RefObject } from "react";
-import type {
-  ComposerAgentCandidate,
-  ComposerCrewMentionCandidate,
-  ComposerFileCandidate,
-  ComposerFileSearchState,
-  ComposerMemberMentionCandidate,
-  ComposerPresetMentionCandidate,
-  ComposerSkillCandidate,
-  ComposerSlashCommand,
-  ComposerTriggerMatch,
-} from "./composer-trigger";
+import type { ComposerTriggerMatch } from "./composer-trigger";
 
 export interface ComposerKeydownBridge {
   trigger: ComposerTriggerMatch | null;
-  optionCount: number;
-  clampedIndex: number;
-  selectablePresets: readonly ComposerPresetMentionCandidate[];
-  selectableCrews: readonly ComposerCrewMentionCandidate[];
-  selectableMembers: readonly ComposerMemberMentionCandidate[];
-  selectableAgents: readonly ComposerAgentCandidate[];
-  filteredCommands: readonly ComposerSlashCommand[];
-  filteredSkills: readonly ComposerSkillCandidate[];
-  fileState: ComposerFileSearchState;
   dismissTrigger: () => boolean;
-  setActiveIndex: (fn: (prev: number) => number) => void;
-  selectPresetMention: (item: ComposerPresetMentionCandidate) => void;
-  selectCrewMention: (item: ComposerCrewMentionCandidate) => void;
-  selectMemberMention: (item: ComposerMemberMentionCandidate) => void;
-  selectAgent: (agent: ComposerAgentCandidate) => void;
-  selectFile: (file: ComposerFileCandidate) => void;
-  selectCommand: (cmd: ComposerSlashCommand) => void;
-  selectSkill: (skill: ComposerSkillCandidate) => void;
+  captureSelection: boolean;
+  move: (step: -1 | 1) => void;
+  choose: (() => void) | undefined;
   handleHistoryKey: (view: EditorView, direction: "up" | "down") => boolean;
   onEscape?: (() => void) | undefined;
   submit: (invert: boolean) => void;
@@ -425,61 +401,23 @@ export function setEditorPlainContent(editor: Editor, text: string, emitUpdate =
 export function handleComposerKeyDown(view: EditorView, event: KeyboardEvent, bridge: ComposerKeydownBridge): boolean {
   if (view.composing || event.isComposing || event.keyCode === 229) return false;
 
-  if (bridge.trigger && (bridge.trigger.kind === "file" || bridge.optionCount > 0)) {
+  if (bridge.trigger) {
     if (event.key === "Escape") {
       event.preventDefault();
       bridge.dismissTrigger();
       return true;
     }
-    if (event.key === "ArrowDown") {
-      event.preventDefault();
-      if (bridge.optionCount > 0) {
-        bridge.setActiveIndex(prev => (prev + 1) % bridge.optionCount);
+    if (bridge.captureSelection) {
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        bridge.move(event.key === "ArrowDown" ? 1 : -1);
+        return true;
       }
-      return true;
-    }
-    if (event.key === "ArrowUp") {
-      event.preventDefault();
-      if (bridge.optionCount > 0) {
-        bridge.setActiveIndex(prev => (prev - 1 + bridge.optionCount) % bridge.optionCount);
+      if ((event.key === "Enter" && !event.shiftKey && !event.altKey) || (event.key === "Tab" && !event.shiftKey)) {
+        event.preventDefault();
+        if (!event.repeat) bridge.choose?.();
+        return true;
       }
-      return true;
-    }
-    if ((event.key === "Enter" && !event.shiftKey && !event.altKey) || event.key === "Tab") {
-      event.preventDefault();
-      if (bridge.optionCount > 0) {
-        if (bridge.trigger.kind === "command") {
-          if (bridge.clampedIndex < bridge.filteredCommands.length) {
-            const cmd = bridge.filteredCommands[bridge.clampedIndex];
-            if (cmd) bridge.selectCommand(cmd);
-          } else {
-            const skill = bridge.filteredSkills[bridge.clampedIndex - bridge.filteredCommands.length];
-            if (skill) bridge.selectSkill(skill);
-          }
-        } else if (bridge.trigger.kind === "skill") {
-          const skill = bridge.filteredSkills[bridge.clampedIndex];
-          if (skill) bridge.selectSkill(skill);
-        } else {
-          let cursor = bridge.clampedIndex;
-          if (cursor < bridge.selectablePresets.length) {
-            const item = bridge.selectablePresets[cursor];
-            if (item) bridge.selectPresetMention(item);
-          } else if ((cursor -= bridge.selectablePresets.length) < bridge.selectableCrews.length) {
-            const item = bridge.selectableCrews[cursor];
-            if (item) bridge.selectCrewMention(item);
-          } else if ((cursor -= bridge.selectableCrews.length) < bridge.selectableMembers.length) {
-            const item = bridge.selectableMembers[cursor];
-            if (item) bridge.selectMemberMention(item);
-          } else if ((cursor -= bridge.selectableMembers.length) < bridge.selectableAgents.length) {
-            const agent = bridge.selectableAgents[cursor];
-            if (agent) bridge.selectAgent(agent);
-          } else if (bridge.fileState.status === "ready") {
-            const file = bridge.fileState.items[cursor - bridge.selectableAgents.length];
-            if (file) bridge.selectFile(file);
-          }
-        }
-      }
-      return true;
     }
   }
 

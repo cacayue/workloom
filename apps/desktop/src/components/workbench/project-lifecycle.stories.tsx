@@ -106,7 +106,7 @@ export const CreateProject: Story = { play: async () => {
   const sidebar = await showThreadSidebar();
   await userEvent.click(await sidebar.findByRole("button", { name: i18n.t("addProject") }));
   await userEvent.click(await ui().findByRole("button", { name: new RegExp(i18n.t("createNewProject")) }));
-  await userEvent.type(await ui().findByRole("textbox", { name: i18n.t("addProject") }), "ledger");
+  await userEvent.type(await ui().findByRole("textbox", { name: i18n.t("projectName") }), "ledger");
 } };
 export const Settings: Story = { parameters: { settings: true } };
 export const ArchiveProject: Story = { parameters: { settings: true, noThreads: true } };
