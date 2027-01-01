@@ -1,10 +1,11 @@
 import { observedWrite } from "./observed-write.ts";
 import { claimNotifications, cancelNotificationBatch } from "./delegation-history.ts";
 import { cancelPendingFollowUp, settleSteeredFollowUps, publishDelegationEvent, settleDelegationCas } from "./delegation-store.ts";
+import { checkCitations, citationsOf } from "./citation-source.ts";
 import { checkReferences } from "./thread-reference.ts";
 import { toThreadInput } from "./input-row.ts";
 import { publishThreadState } from "./thread-read-store.ts";
-import { ACTIVE_RUN_STATUSES, canSteerPrompt, executionMentionKey, executionTargetKey, extractExecutionRefsFromFragments, extractThreadRefsFromFragments, validatePromptFragmentsConsistency } from "@workloom/contracts";
+import { ACTIVE_RUN_STATUSES, CITATION_VERSION, canSteerPrompt, executionMentionKey, executionTargetKey, extractExecutionRefsFromFragments, extractThreadRefsFromFragments, validatePromptFragmentsConsistency } from "@workloom/contracts";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { realpathSync } from "node:fs";
@@ -251,6 +252,7 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
         if (!nextPrompt.trim() && !(action.attachments ?? row.attachmentsJson).length) throw new RuntimeError("Runtime:QueueConflict");
         const oldReferences = row.referencesJson ?? [];
         const oldFragments = row.promptFragmentsJson ?? undefined;
+        const oldCitations = citationsOf(oldFragments);
         const oldMentions = resolveMentionEntries(db, row.executionMentionsJson ?? [], [], oldFragments);
         const contentOrChipChange = action.prompt !== undefined || action.references !== undefined || action.executionMentions !== undefined;
         let nextReferences = action.references ?? oldReferences;
@@ -258,7 +260,16 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
         let mentionsUpdated = false;
         let nextFragments: readonly PromptFragment[] | null | undefined;
 
+        if (oldCitations.length && (contentOrChipChange || action.promptFragments !== undefined) &&
+            (action.citationVersion !== CITATION_VERSION || action.promptFragments === undefined))
+          throw new RuntimeError("Runtime:QueueConflict");
+
         if (action.promptFragments !== undefined) {
+          const citations = citationsOf(action.promptFragments);
+          if (citations.length) {
+            if (targetThread?.readOnly) throw new RuntimeError("Thread:ReadOnly");
+            checkCitations(db, threadId, citations, oldCitations);
+          }
           const derivedReferences = action.references ?? extractThreadRefsFromFragments(action.promptFragments);
           const derivedMentions = action.executionMentions ?? extractExecutionRefsFromFragments(action.promptFragments);
           const issue = validatePromptFragmentsConsistency({

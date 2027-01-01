@@ -14,6 +14,7 @@ import { requestedPolicySchema } from "./send-command.ts";
 import { RUNTIME_MODES } from "../provider/provider-policy.ts";
 import { COMPACTION_EVENT_PHASES, COMPACTION_OBSERVATION_CAPABILITIES } from "../provider/provider-session.ts";
 import { executionMentionMarkerEntrySchema, executionMentionsSchema, presetSkillRefSchema } from "./execution-presets.ts";
+import { CITATION_VERSION, citationSourceSchema } from "./citation.ts";
 import { promptFragmentsSchema } from "./prompt-fragments.ts";
 import { executionAdoptionRecordSchema, presetSourceVersionSchema } from "./target-resolution.ts";
 import { threadSchema } from "./thread.ts";
@@ -48,6 +49,7 @@ export const threadSummarySchema = z.union([
 ]);
 
 const threadHistoryMessageSchema = z.object({
+  citationSource: citationSourceSchema.exactOptional(),
   attemptId: z.string().exactOptional(),
   stage: z.enum(["plan", "process", "answer", "unknown"]).exactOptional(),
   revision: z.int().positive().exactOptional(),
@@ -76,7 +78,7 @@ const segmentId = z.string().min(1);
 const segmentLimit = z.int().min(1).max(50).exactOptional();
 export const threadSegmentQuerySchema = z.union([
   z.strictObject({ threadId: segmentId, view: z.literal("rounds"), beforeInputId: segmentId.exactOptional(), limit: segmentLimit }),
-  z.strictObject({ threadId: segmentId, view: z.literal("input"), inputId: segmentId }),
+  z.strictObject({ threadId: segmentId, view: z.literal("input"), inputId: segmentId, citationVersion: z.literal(CITATION_VERSION).exactOptional() }),
   z.object({ threadId: segmentId, offset: sequence.exactOptional(), limit: segmentLimit,
     view: z.never().exactOptional(), inputId: z.never().exactOptional(), beforeInputId: z.never().exactOptional() }),
 ]);
@@ -152,7 +154,7 @@ export const threadSegmentSchema = z.union([
   z.object({ threadId: segmentId, view: z.literal("rounds"), rounds: z.array(historyRound), nextBeforeInputId: segmentId.nullable() }),
   historyRound.extend({
     view: z.literal("input"),
-    inputs: z.array(z.object({ inputId: segmentId, prompt: z.string() })),
+    inputs: z.array(z.object({ inputId: segmentId, prompt: z.string(), citationSource: citationSourceSchema.exactOptional() })),
     turns: z.array(z.object({
       attemptId: segmentId, messages: z.array(threadHistoryMessageSchema),
       gap: z.enum(["turn_unidentified", "history_unavailable", "turn_missing", "partial_history"]).nullable(),
@@ -175,6 +177,7 @@ const inputState = z.object({
   deliveryMode: deliveryModeSchema, targetRunId: z.string().nullable(), updatedAt: timestamp,
 });
 const inputFields = inputState.extend({
+  citationSource: citationSourceSchema.exactOptional(),
   threadId: z.string(),
   references: threadReferencesSchema.exactOptional(),
   promptFragments: promptFragmentsSchema.exactOptional(),
@@ -372,6 +375,7 @@ export const importStatus = z.object({
 });
 
 export const threadSnapshotWithHistorySchema = threadSnapshotSchema.extend({
+  citationVersion: z.literal(CITATION_VERSION).exactOptional(),
   history: z.array(threadHistoryEntrySchema).nullable(),
   importBatches: z.array(importStatus.extend(threadProviderBindingSchema.shape)).exactOptional(),
   deferredProcess: z.array(z.string()).exactOptional(),

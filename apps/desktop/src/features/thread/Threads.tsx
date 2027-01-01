@@ -9,12 +9,16 @@ import { CopyThreadReference } from "./thread-reference";
 import { ThreadLifecycleAction } from "./thread-lifecycle-action";
 import { ConversationMotionSuppressed } from "./composer-primary-action";
 import { usePanelNavigationSuppression } from "@/components/ui/motion";
-import { useContext, useRef, useState, type ReactNode } from "react";
+import { useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQueries } from "@tanstack/react-query";
 import { History } from "lucide-react";
 import { apiQuery } from "@/api/orpc-client";
 import type { JSONContent } from "@tiptap/core";
-import type { ModelSelection, Project, RuntimeMode, RuntimeRequestDecisionRecord, ServerProvider } from "@workloom/contracts";
+import type { CitationFragment, ModelSelection, Project, RuntimeMode, RuntimeRequestDecisionRecord, ServerProvider } from "@workloom/contracts";
+import { CitationRuntimeContext } from "./citation-context";
+import { extractPromptFragments } from "./composer-ergonomics";
+import type { ComposerFocusHandle } from "./tiptap-composer";
+import { useThreadCitations, type CitationNavigationCommand } from "./use-thread-citations";
 import { DelegationContext } from "./delegation-context";
 import { createPortal } from "react-dom";
 import { Banner } from "@/components/ui/banner";
@@ -91,6 +95,28 @@ export function Conversation(props: Parameters<typeof useConversationController>
   const { queued, ctx, steerReady, stopping, cooldown, activeRun, mutate, editQueued } = queue;
   const noticesView = useMemberNotices(snapshot?.inputs, delegation?.items ?? snapshot?.delegations?.items,
     thread?.queueState === "active" && queued.length === 1 ? queued[0] : undefined);
+  const composerEditorRef = useRef<ComposerFocusHandle | null>(null);
+  const citationJumpRef = useRef<((cmd: CitationNavigationCommand) => void) | null>(null);
+  const draftCitations = useMemo(
+    () => extractPromptFragments(composer.chipDoc).filter((f): f is CitationFragment => f.kind === "citation"),
+    [composer.chipDoc],
+  );
+  const sentCitations = useMemo(
+    () => (snapshot?.inputs ?? []).flatMap(input =>
+      input.sourceKind === "user"
+        ? (input.promptFragments ?? []).filter((f): f is CitationFragment => f.kind === "citation")
+        : [],
+    ),
+    [snapshot?.inputs],
+  );
+  const citations = useThreadCitations({
+    threadId: id,
+    citationSupported: composer.citationSupported,
+    readOnly: Boolean(thread?.archivedAt || thread?.readOnly || localDraft),
+    draftCitations,
+    sentCitations,
+    onJumpToSource: req => citationJumpRef.current?.(req),
+  });
   const chosenSlot = slots.find(slot => slot.id === binding?.worktreeId);
   const targetCwd = binding?.worktreeId ? (chosenSlot?.checkoutPath ?? "") : binding?.projectId ? (project?.workspaceRoot ?? "") : "";
   const targetCwdReady = !binding?.projectId || !!targetCwd;
@@ -290,6 +316,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
         </div>
       )}
       <div inert={historyOpen} className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <CitationRuntimeContext.Provider value={citations.runtime}>
       <ConversationPane
         active={Boolean(localDraft)}
         continuityId={localDraft ? localDraft.reservedThreadId : id}
@@ -304,14 +331,18 @@ export function Conversation(props: Parameters<typeof useConversationController>
               outputScope={props.model.active && !denied && !offline && targetCwdReady && !thread?.archivedAt && !thread?.readOnly
                 ? JSON.stringify([id, binding?.projectId, binding?.worktreeId, targetCwd, snapshot?.bindings]) : undefined}
               stopRun={activeRun?.status === "running" && !stopping && !activeRequests.length ? { id: activeRun.runId, stop: transcript.stop } : undefined} key={id} threadId={id} projectId={thread ? thread.projectId : snapshot?.thread.projectId} banners={banners} onForked={thread?.archivedAt ? undefined : onForked}
-            onQuote={text => {
-              const quote = text.split("\n").map(line => "> " + line).join("\n") + "\n\n";
-              const doc = composer.chipDoc;
-              setPrompt([prompt, quote].filter(Boolean).join("\n\n"), doc && { type: "doc", content: [
-                ...doc.content ?? [], { type: "paragraph" },
-                ...quote.split("\n").map(line => ({ type: "paragraph", content: line ? [{ type: "text", text: line }] : [] })),
-              ] });
-            }}
+              citationViewportRef={citations.viewportRef}
+              citationSupported={composer.citationSupported}
+              citationReadOnly={Boolean(thread?.archivedAt || thread?.readOnly || localDraft)}
+              lookupCitationBody={citations.lookupBody}
+              citationJumpRef={citationJumpRef}
+              onCitationJumpResult={citations.handleNavigationResult}
+              onInsertCitation={(fragment, options) => composerEditorRef.current?.insertCitation?.(fragment, options) ?? false}
+              onInsertPlainQuote={text => composerEditorRef.current?.insertPlainQuote?.(text) ?? false}
+              citationReturnVisible={Boolean(citations.returnOrigin)}
+              onCitationReturn={citations.returnToOrigin}
+              citationNotice={citations.notice}
+              onCitationNotice={citations.setNotice}
             onRetry={thread?.archivedAt ? undefined : retryTurn}
             resumeControl={!offline && !denied ? transcript.turnResumeControl : undefined}
             providers={providers} notices={notices} live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} error={error} offline={offline} accessDenied={denied} />
@@ -378,7 +409,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
             )}
           </div>
         ) :
-          <ConnectedComposer draftSession={localDraft ?? (id && !edit ? draft : undefined)} previousMode={lastContextRun?.firstContext?.policy.runtimeMode} frozenAttachments={original?.attachments} unconfirmed={!!recoveryId && !edit} allowTargetMentions={isRootThread}
+          <ConnectedComposer editorRef={composerEditorRef} draftSession={localDraft ?? (id && !edit ? draft : undefined)} previousMode={lastContextRun?.firstContext?.policy.runtimeMode} frozenAttachments={original?.attachments} unconfirmed={!!recoveryId && !edit} allowTargetMentions={isRootThread}
             execution={execution}
             branchControl={{ ...branchControl, locked: !!thread && !localDraft && !slotInvalid }} key={edit?.inputId ?? id ?? localDraft?.reservedThreadId ?? localDraft?.id} attachments={attachments} changeAttachments={changeAttachments} projectsRead={projectsRead} projectsFailed={projectsFailed} projectsWaiting={props.model.projectsWaiting} retryProjects={() => void props.model.projectList.refetch()} thread={binding} projects={projects} project={project} slots={slots} slotsLoading={slotsRead.isPending}
             onProject={projectId => void selectProject(projectId)} onSlot={worktreeId => void selectSlot(worktreeId)}
@@ -417,6 +448,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
             mode={mode} scopedApproval={composer.scopedApproval} policyState={composer.policyState} supported={supported} allowed={allowed} onMode={setMode} />
         }
       />
+      </CitationRuntimeContext.Provider>
       </div>
       {standaloneHistory && (
         <Dialog open={historyOpen} onOpenChange={setHistoryOpen} title={t("sessionHistoryTitle")}

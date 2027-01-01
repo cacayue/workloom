@@ -1,3 +1,4 @@
+import { legacyCitationInput } from "./citation-projection.ts";
 import { createSessionDiagnosticRecorder } from "../../diagnostics/recorder.ts";
 import { createHostStreamDiagnostics } from "../../diagnostics/host-stream.ts";
 import { observe } from "../../shared/measurement-context.ts";
@@ -7,7 +8,7 @@ import type { createMcpServer } from "../../mcp/orchestration-mcp-server.ts";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import type { ProviderDriverRegistry } from "../../providers/driver-registry.ts";
-import { desktopMeasurementBatch, sessionDiagnosticIdSchema, THREAD_INDEX_STREAM_PATH, THREAD_STREAM_PATH, type ThreadStreamEvent, type ThreadIndexStreamEvent, type ThreadSummary } from "@workloom/contracts";
+import { CITATION_VERSION, desktopMeasurementBatch, sessionDiagnosticIdSchema, THREAD_INDEX_STREAM_PATH, THREAD_STREAM_PATH, type ThreadStreamEvent, type ThreadIndexStreamEvent, type ThreadSummary } from "@workloom/contracts";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { OpenAPIHandler } from "@orpc/openapi/node";
 import { ORPCError } from "@orpc/server";
@@ -129,7 +130,7 @@ export const createHttpTransportServer = ({ queryRunDetails, mcp, measurement, d
             // An MCP credential never authenticates a local-user request.
             if (privateReads && session === undefined && req.headers.authorization !== undefined)
               throw new ORPCError("UNAUTHORIZED");
-            if (privateReads || /^\/api\/threads\/[^/]+\/board(?:\/source)?(?:\?|$)/.test(req.url ?? ""))
+            if (privateReads || /^\/api\/threads\/[^/]+\/(?:segment|board(?:\/source)?)(?:\?|$)/.test(req.url ?? ""))
               res.setHeader("cache-control", "private, no-store");
             if (req.method === "GET" && /^\/api\/threads\/[^/?]+(?:\/changes)?(?:\?|$)/.test(req.url ?? ""))
               res.setHeader("cache-control", "private, no-store");
@@ -141,6 +142,7 @@ export const createHttpTransportServer = ({ queryRunDetails, mcp, measurement, d
               const id = stream && decodeURIComponent(stream[1]!);
               const query = new URL(req.url!, "http://localhost").searchParams;
               const cursor = integerQuery(query.get("afterSeq") ?? undefined, 0);
+              const includeCitations = query.get("citationVersion") === String(CITATION_VERSION);
               if (id) await host.threadRead.authorizeLocalRead(id);
               const cursorForThread = id ? threadCursor(id) : undefined;
               if (id && cursorForThread === undefined) throw new RuntimeError("Thread:NotFound");
@@ -203,6 +205,12 @@ export const createHttpTransportServer = ({ queryRunDetails, mcp, measurement, d
                       if (error instanceof RuntimeError && error.code === "Thread:NotFound") telemetry?.close("access_revoked", queued);
                       throw error;
                     }
+                  }
+                  if (!includeCitations && event.type === "sync.event") {
+                    const { entry } = event;
+                    const { change } = entry;
+                    if (change.kind === "inputUpdated")
+                      event = { ...event, entry: { ...entry, change: { ...change, input: legacyCitationInput(change.input) } } };
                   }
                   write(event);
                 }).catch(() => { onStreamFailure?.(); res.end(); });

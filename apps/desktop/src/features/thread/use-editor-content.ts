@@ -1,7 +1,7 @@
 import type { Editor, JSONContent } from "@tiptap/core";
 import { EditorState } from "@tiptap/pm/state";
 import { useLayoutEffect, useRef } from "react";
-import { composerChips, extractPromptFragments, promptFragmentsEqual, setEditorPlainContent } from "./composer-ergonomics";
+import { composerChips, docHasCitationBlock, extractPromptFragments, promptFragmentsEqual, setEditorPlainContent } from "./composer-ergonomics";
 import type { SendDraft } from "./send-draft";
 
 export function useEditorContent(editor: Editor | null, value: string | undefined, chipDoc: JSONContent | undefined,
@@ -21,9 +21,18 @@ export function useEditorContent(editor: Editor | null, value: string | undefine
       onReset?.();
       return;
     }
+    const currentDoc = editor.getJSON();
+    if (docHasCitationBlock(currentDoc) || docHasCitationBlock(chipDoc)) {
+      if (chipDoc) {
+        if (promptFragmentsEqual(extractPromptFragments(currentDoc), extractPromptFragments(chipDoc))) return;
+        editor.commands.setContent(chipDoc, { emitUpdate: false });
+      } else {
+        setEditorPlainContent(editor, value, false);
+      }
+      return;
+    }
     const currentText = editor.getText({ blockSeparator: "\n" });
     if (value === currentText) {
-      const currentDoc = editor.getJSON();
       if (chipDoc) {
         if (promptFragmentsEqual(extractPromptFragments(currentDoc), extractPromptFragments(chipDoc))) return;
         editor.commands.setContent(chipDoc, { emitUpdate: false });

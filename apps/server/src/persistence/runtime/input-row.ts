@@ -1,10 +1,13 @@
 import type { ThreadInput } from "@workloom/contracts";
+import { userCitationSource } from "../../shared/citation-source.ts";
 import type { threadInputs } from "./schema.ts";
 
 export function toThreadInput(row: typeof threadInputs.$inferSelect): ThreadInput {
+  const citationSource = userCitationSource(row);
   return {
     id: row.id, threadId: row.threadId, deliveryMode: row.deliveryMode, status: row.status,
     position: row.position, prompt: row.prompt, selection: row.selectionJson, policy: row.policyJson,
+    ...(citationSource && { citationSource }),
     ...(row.referencesJson && { references: row.referencesJson }),
     ...(row.promptFragmentsJson?.length && { promptFragments: row.promptFragmentsJson }),
     ...(row.executionMentionsJson?.length && { executionMentions: row.executionMentionsJson }),

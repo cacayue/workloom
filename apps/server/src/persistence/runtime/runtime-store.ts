@@ -2,6 +2,7 @@ import { turnGrant } from "@workloom/contracts";
 import { createConversationStore } from "./conversation-store.ts";
 import { observedWrite } from "./observed-write.ts";
 import { recordFollowUp } from "./delegation-store.ts";
+import { checkCitations, citationsOf } from "./citation-source.ts";
 import { checkReferences } from "./thread-reference.ts";
 import { pendingQueuedInput } from "./queue-store.ts";
 import { appendThreadEvent, invalidateBoard } from "./thread-events.ts";
@@ -95,6 +96,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
       }
       const { threadId, binding, prompt } = command;
       if (findThread(threadId)) throw new RuntimeError("Thread:AlreadyExists");
+      if (citationsOf(command.promptFragments).length) throw new RuntimeError("Runtime:CitationInvalid");
       if (!isDeepStrictEqual(readWorkspaceBinding(db, binding), checkedBinding)) throw new RuntimeError("Runtime:WorktreeUnavailable");
 
       checkReferences(db, command);
@@ -153,9 +155,20 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
         throw new RuntimeError("Runtime:ThreadBindingChanged");
       }
 
-      if (command.retryOfInputId && (command.intent !== "retry" || !db.select({ id: threadInputs.id }).from(threadInputs)
-        .where(and(eq(threadInputs.threadId, threadId), eq(threadInputs.id, command.retryOfInputId))).get())) {
+      const retry = command.retryOfInputId && command.intent === "retry"
+        ? db.select({ fragments: threadInputs.promptFragmentsJson }).from(threadInputs)
+          .where(and(eq(threadInputs.threadId, threadId), eq(threadInputs.id, command.retryOfInputId))).get()
+        : undefined;
+      if (command.retryOfInputId && !retry) {
         throw new RuntimeError("Runtime:PolicyNotAllowed", "重试来源必须是本线程的输入。");
+      }
+      const citations = citationsOf(command.promptFragments);
+      const previousCitations = citationsOf(retry?.fragments);
+      if (previousCitations.length && !isDeepStrictEqual(citations, previousCitations))
+        throw new RuntimeError("Runtime:CitationInvalid");
+      if (citations.length) {
+        if (thread.readOnly) throw new RuntimeError("Thread:ReadOnly");
+        checkCitations(db, threadId, citations, previousCitations);
       }
       checkReferences(db, command);
       const collaborationEnabled = command.collaborationEnabled ?? (command.executionMentions?.length ? true : undefined);

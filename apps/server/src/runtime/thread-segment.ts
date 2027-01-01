@@ -1,4 +1,5 @@
-import type { HistoryRound, ThreadSegment, ThreadSegmentQuery } from "@workloom/contracts";
+import { CITATION_VERSION, projectCitationFragments, type HistoryRound, type ThreadSegment, type ThreadSegmentQuery } from "@workloom/contracts";
+import { answerCitationSource } from "../shared/citation-source.ts";
 import type { ThreadHistory, ThreadHistoryReadOptions } from "../shared/ports/thread-history.ts";
 import { RuntimeError } from "../shared/runtime-errors.ts";
 import type { ConversationStore } from "../shared/ports/conversation.ts";
@@ -9,29 +10,34 @@ export interface SegmentReadOptions extends ThreadHistoryReadOptions {
   readonly stripPeerPrivateMetadata?: boolean;
 }
 
-function redactEntry(entry: HistoryRound["first"]): HistoryRound["first"] {
-  const { executionMentions, promptFragments, ...rest } = entry;
-  const mentions = executionMentions?.filter(mention => mention.kind !== "child_thread");
-  const fragments = promptFragments?.filter(fragment => fragment.kind !== "child_thread");
-  return {
-    ...rest,
-    ...(mentions?.length && { executionMentions: mentions }),
-    ...(fragments?.length && { promptFragments: fragments }),
-  };
-}
-
-function redactRound<T extends Pick<HistoryRound, "tasks" | "first" | "supplements">>(round: T): T {
+function projectRound<T extends Pick<HistoryRound, "tasks" | "first" | "supplements">>(
+  round: T, stripPeerPrivateMetadata: boolean, includeCitations: boolean,
+): T {
+  if (!stripPeerPrivateMetadata && includeCitations) return round;
+  function projectEntry(entry: HistoryRound["first"]): HistoryRound["first"] {
+    const { executionMentions, promptFragments, ...rest } = entry;
+    const mentions = stripPeerPrivateMetadata
+      ? executionMentions?.filter(mention => mention.kind !== "child_thread") : executionMentions;
+    const projected = promptFragments && (includeCitations ? promptFragments : projectCitationFragments(promptFragments));
+    const fragments = stripPeerPrivateMetadata ? projected?.filter(fragment => fragment.kind !== "child_thread") : projected;
+    return {
+      ...rest,
+      ...(mentions?.length && { executionMentions: mentions }),
+      ...(fragments?.length && { promptFragments: fragments }),
+    };
+  }
   return {
     ...round,
-    tasks: [],
-    first: redactEntry(round.first),
-    supplements: round.supplements.map(redactEntry),
+    ...(stripPeerPrivateMetadata && { tasks: [] }),
+    first: projectEntry(round.first),
+    supplements: round.supplements.map(projectEntry),
   };
 }
 
 export function createSegmentReader(history: ThreadHistory, threadRead: ReturnType<typeof createThreadRead>, records: ConversationStore) {
   return async (query: ThreadSegmentQuery, options?: SegmentReadOptions): Promise<ThreadSegment> => {
     const { threadId } = query;
+    const stripPeerPrivateMetadata = options?.stripPeerPrivateMetadata === true;
     if (threadRead.blocked(threadId)) throw new RuntimeError("Thread:NotFound");
     const historyOptions: ThreadHistoryReadOptions | undefined =
       options?.maxEventRowId !== undefined || options?.excludeDelegationResults
@@ -44,16 +50,15 @@ export function createSegmentReader(history: ThreadHistory, threadRead: ReturnTy
     if (query.view === "rounds") {
       const page = history.page(threadId, query.limit ?? 10, query.beforeInputId, historyOptions);
       if (!page) throw new RuntimeError("Thread:NotFound");
-      const rounds = options?.stripPeerPrivateMetadata
-        ? page.rounds.map(redactRound)
-        : page.rounds;
+      const rounds = stripPeerPrivateMetadata ? page.rounds.map(round => projectRound(round, true, false)) : page.rounds;
       return { threadId, view: query.view, rounds, nextBeforeInputId: page.nextBeforeInputId };
     }
     if (query.view === "input") {
       const detail = history.expand(threadId, query.inputId, historyOptions);
       if (!detail) throw new RuntimeError("Thread:NotFound");
       const { inputs, cwd: _, assistantMessageIds, ...rawRound } = detail;
-      const round = options?.stripPeerPrivateMetadata ? redactRound(rawRound) : rawRound;
+      const includeCitations = !stripPeerPrivateMetadata && query.citationVersion === CITATION_VERSION;
+      const round = projectRound(rawRound, stripPeerPrivateMetadata, includeCitations);
       const delivered = new Set([round.first, ...round.supplements].filter(i => i.delivery === "delivered").map(i => i.inputId));
       const bodies = records.read(threadId, round.attempts.map(a => a.id), options?.maxEventRowId);
       const turns = round.attempts.map(({ id: attemptId, native }) => {
@@ -62,11 +67,18 @@ export function createSegmentReader(history: ThreadHistory, threadRead: ReturnTy
         const messages = [
           ...inputs.filter(i => delivered.has(i.id)).map(i => ({ at: i.updatedAt, message: {
             role: "user" as const, messageId: i.id, providerTurnId: native.turnId, attemptId, text: i.prompt,
+            ...(includeCitations && i.citationSource && { citationSource: i.citationSource }),
           } })),
-          ...replies.map(m => ({ at: m.startedAt, message: {
-            role: "assistant" as const, messageId: m.id, providerTurnId: m.turn, attemptId, text: m.body,
-            complete: m.integrity === "confirmed", stage: m.kind, revision: m.version,
-          } })),
+          ...replies.map(m => {
+            const citationSource = includeCitations && round.run && answerCitationSource(m, {
+              inputId: round.first.inputId, status: round.run.status,
+            }, native.kind === "terminal");
+            return { at: m.startedAt, message: {
+              role: "assistant" as const, messageId: m.id, providerTurnId: m.turn, attemptId, text: m.body,
+              complete: m.integrity === "confirmed", stage: m.kind, revision: m.version,
+              ...(citationSource && { citationSource }),
+            } };
+          }),
         ].sort((a, b) => a.at.localeCompare(b.at)).map(entry => entry.message);
         const partial = replies.some(m => m.integrity !== "confirmed") ||
           (options?.maxEventRowId === undefined && assistantMessageIds.some(id => !bodies.some(m => m.id === id))) ||
@@ -75,7 +87,9 @@ export function createSegmentReader(history: ThreadHistory, threadRead: ReturnTy
       });
       const resultAccess = turns.some(turn => turn.gap === "partial_history") ? "partial_history"
         : round.resultAccess;
-      return { ...round, resultAccess, view: query.view, inputs: inputs.map(({ id, prompt }) => ({ inputId: id, prompt })), turns };
+      return { ...round, resultAccess, view: query.view, inputs: inputs.map(({ id, prompt, citationSource }) => ({ inputId: id, prompt,
+        ...(includeCitations && citationSource && { citationSource }),
+      })), turns };
     }
 
     const { offset = 0, limit = 10 } = query;

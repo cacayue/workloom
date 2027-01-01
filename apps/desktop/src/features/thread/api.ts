@@ -1,11 +1,12 @@
 import { isAccessDenied } from "@/api/member-access";
 import { isDetailUnavailable, isThreadRevoked } from "./thread-failure";
 import { groupRuns } from "./stream-merge";
-import type {
-  JobControl, BoardSourceQuery, ConfirmGitRefVerification, FollowUpBody, AttachmentRef, DeliveryMode, ProposalResponseBody, QueueAction, RequestedPolicy, ResumeTarget,
-  LaunchThreadBody, RespondRuntimeRequestBody, ModelSelection, SetThreadBindingBody,
-  ExecutionMentionRef, PromptFragment, ResolveTargetBody, SaveAgentPresetBody, SaveCrewBody,
-  InterruptDelegationBody, RunDetailsQuery, ConversationInsightsQuery,
+import {
+  CITATION_VERSION,
+  type JobControl, type BoardSourceQuery, type ConfirmGitRefVerification, type FollowUpBody, type AttachmentRef, type DeliveryMode, type ProposalResponseBody, type QueueAction, type RequestedPolicy, type ResumeTarget,
+  type LaunchThreadBody, type RespondRuntimeRequestBody, type ModelSelection, type SetThreadBindingBody,
+  type ExecutionMentionRef, type PromptFragment, type ResolveTargetBody, type SaveAgentPresetBody, type SaveCrewBody,
+  type InterruptDelegationBody, type RunDetailsQuery, type ConversationInsightsQuery,
 } from "@workloom/contracts";
 import { api, apiQuery, ApiClientError, recheckThreadAccess } from "@/api/orpc-client.ts";
 import { measureSend, type SendClick } from "@/api/send-measurement";
@@ -114,10 +115,15 @@ export const threads = {
       body: { ...body, ...(selection && { selection: wireSelection(selection) }) },
     }, options)),
   snapshot: (id: string, signal: AbortSignal, includeHistory = true, page: { offset?: number; limit: number; details?: boolean } | null = { limit: HISTORY_PAGE }) => {
-    const result = api.threads.snapshot({ params: { threadId: id }, query: { includeHistory: includeHistory ? "true" : "false",
+    const result = api.threads.snapshot({ params: { threadId: id }, query: { citationVersion: `${CITATION_VERSION}`, includeHistory: includeHistory ? "true" : "false",
       ...(includeHistory && page && { runsLimit: String(page.limit), ...(page.offset !== undefined && { runsOffset: String(page.offset) }), ...(page.details && { details: "true" as const }) }) } }, { signal });
     return includeHistory ? checkedHistory(id, signal, result) : result;
   },
+  readInputSegment: (threadId: string, inputId: string, signal: AbortSignal, withCitations = true) =>
+    api.threads.readThreadSegment({
+      params: { threadId },
+      body: { threadId, view: "input", inputId, ...(withCitations && { citationVersion: CITATION_VERSION }) },
+    }, { signal }),
   async executionOutcomes(threadId: string, runId: string, signal: AbortSignal) {
     try {
       const result = await api.threads.executionOutcomes({ params: { threadId, runId } }, { signal });

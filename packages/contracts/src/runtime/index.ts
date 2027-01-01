@@ -94,6 +94,7 @@ export {
   promptFragmentSchema,
   promptFragmentsSchema,
   serializePromptFragments,
+  projectCitationFragments,
   extractThreadRefsFromFragments,
   extractExecutionRefsFromFragments,
   toExecutionMentionRef,
@@ -210,3 +211,5 @@ export * from "./conversation-insights.ts";
 export { jobListSchema, type JobView, type BackgroundJob, type JobControl } from "./background-jobs.ts";
 
 export * from "./execution-outcomes.ts";
+
+export { CITATION_VERSION, captureCitationAnchor, resolveCitationAnchor, type CitationAnchor, type CitationFragment, type CitationLocation, type CitationSource } from "./citation.ts";

@@ -17,6 +17,7 @@ import { MOTION_FAST } from "@/components/ui/motion";
 import { cn } from "@/lib/cn";
 import { formatFileMentionToken, type ComposerAgentCandidate } from "./composer-trigger";
 import { InlineReferenceChip, InlineReferenceContext, isInlineReferenceKind } from "./inline-reference-chip";
+import { ComposerCitationExtension } from "./composer-citation-node";
 
 const composerChipKeyboardKey = new PluginKey("composerChipKeyboard");
 const twoStepBackspaceViews = new WeakMap<EditorView, boolean>();
@@ -494,4 +495,5 @@ export const COMPOSER_EDITOR_EXTENSIONS = [
     underline: false,
   }),
   ComposerChipExtension,
+  ComposerCitationExtension,
 ];

@@ -276,12 +276,46 @@ export function queuedDocument(
   }));
 
   if (promptFragments?.length && serializePromptFragments(promptFragments) === prompt) {
+    const blocks: JSONContent[] = [];
     const paragraphs: JSONContent[][] = [[]];
     const placedMentions = new Set<string>();
     const placedThreads = new Set<string>();
+    const flushParagraphs = () => {
+      for (const content of paragraphs) {
+        blocks.push({ type: "paragraph", content });
+      }
+      paragraphs.length = 0;
+      paragraphs.push([]);
+    };
+    const hasCitations = promptFragments.some(fragment => fragment.kind === "citation");
     for (const fragment of promptFragments) {
+      if (fragment.kind === "citation") {
+        // Trim trailing empty paragraph before emitting a standalone citation block.
+        while (paragraphs.length > 1 && paragraphs.at(-1)!.length === 0) paragraphs.pop();
+        if (paragraphs.length === 1 && paragraphs[0]!.length === 0 && blocks.length === 0) {
+          paragraphs.length = 0;
+        } else {
+          flushParagraphs();
+        }
+        paragraphs.length = 0;
+        paragraphs.push([]);
+        blocks.push({
+          type: "citationBlock",
+          attrs: {
+            id: fragment.id,
+            source: fragment.source,
+            excerpt: fragment.excerpt,
+            anchor: fragment.anchor,
+            note: fragment.note ?? null,
+          },
+        });
+        continue;
+      }
       if (fragment.kind === "text") {
-        pushTextLines(paragraphs, fragment.text);
+        const text = hasCitations && blocks.at(-1)?.type === "citationBlock" && paragraphs.length === 1 && paragraphs[0]!.length === 0
+          ? fragment.text.replace(/^\n+/, "")
+          : fragment.text;
+        pushTextLines(paragraphs, text);
       } else if (fragment.kind === "preset" || fragment.kind === "crew" || fragment.kind === "child_thread") {
         const value = fragment.kind === "preset" ? fragment.presetId : fragment.kind === "crew" ? fragment.crewId : fragment.childThreadId;
         const key = `${fragment.kind}:${value}`;
@@ -361,7 +395,11 @@ export function queuedDocument(
       }
     }
     prependPrefixNodes(paragraphs, missingPrefix);
-    return { type: "doc", content: paragraphs.map(content => ({ type: "paragraph", content })) };
+    const hasTrailingContent = paragraphs.length > 1 || paragraphs[0]!.length > 0 || missingPrefix.length > 0 || blocks.length === 0;
+    if (hasTrailingContent) {
+      for (const content of paragraphs) blocks.push({ type: "paragraph", content });
+    }
+    return { type: "doc", content: blocks };
   }
 
   // Legacy data fallback (no structured fragments): never guess when a label or link is ambiguous.
