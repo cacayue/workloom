@@ -48,7 +48,7 @@ recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.t
 
 ## 父子线程如何恢复
 
-[工作台](../../components/workbench/managed-conversation.tsx)订阅一次父线程，把同一条流交给[父会话控制器](use-conversation-controller.ts)和底稿；通过 Host HTTP `listMembers` 与 `readMemberDetail` 获取权威成员标识、续问资格与授权更正，按访问/切换/重试会话号要求新鲜明确授权（`readable === true` 且非失效/报错）后才展示子线程快照、拉取结果并订阅实时流，后台刷新保持当前授权视图不闪退且动态撤权后立即断开并清除缓存；[流处理](use-thread-stream.ts)在作用域或激活切换时重置旧流错误状态且对 403/404 不再循环重试。两者各有快照和游标；切换成员不能沿用上一人的进度。Storybook 无真实 Host 时由 Story 夹具直接提供 `listMembers` / `readMemberDetail` 桩数据（[member-projection](member-projection.ts) 仅保留轻量展示辅助函数，不再维护平行回退投影）。
+[工作台](../../components/workbench/managed-conversation.tsx)订阅一次父线程，把同一条流交给[父会话控制器](use-conversation-controller.ts)和底稿；任务行使用只核验读取权限的名册，完整 `listMembers` 保留给主输入框点名。成员授权、子流及重试由 MemberSession 订阅，子流更新不再重新执行父会话的目录和预设查询逻辑。右栏与父任务行共用按任务顺序计算的成员身份。[父正文](Threads.tsx)只从委派上下文接收任务和审批归属，审批栏独立订阅。资格变化不重建父任务列表；名册缺失或改名时使用已授权目标的显示名。右栏由活动标签确定目标，任务行固定委派，名册跟随成员最新任务。[成员读取](use-member-reading.ts) 每次进入通过 `readMemberAccess` 核对父子关系和指定委派，授权后才读取快照、结果并订阅。热开时立即按缓存游标复核访问，只有同一份快照能交给本次流复用；快照已替换时由流重新核验。索引失效立即重查，无通知时每 3 秒复核访问。独立的 `checkMemberReuse` 决定是否可续问，失败不遮挡正文。完整 `readMemberDetail` 仍用于原始执行记录。[流处理](use-thread-stream.ts)在作用域或激活切换时重置旧流错误状态且对 403/404 不再循环重试。两者各有快照和游标；切换成员不能沿用上一人的进度。Storybook 无真实 Host 时由 Story 夹具直接提供 `listMembers` / `readMemberDetail` 桩数据（[member-projection](member-projection.ts) 仅保留轻量展示辅助函数，不再维护平行回退投影）。
 
 成员详情、原轮和[文件预览](../inspector/thread-inspector-surface.tsx)共用[右侧面板状态](../../stores/right-panel-store.ts)处理明确拒绝。拒绝只作用于当前父线程下的该成员，同步删除该成员的详情与文件标签，结束对应读会话。恢复授权后仍需主动选择或重开；断连只走读取失败与重试，不删除标签。
 
