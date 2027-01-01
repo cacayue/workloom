@@ -1,3 +1,4 @@
+import { dispatchProbe } from "../../probe-model.ts";
 import type {
   IsoDateTime,
   CodexSettings,
@@ -101,6 +102,13 @@ function buildServerProviderSnapshot(options: {
     }
 }
 
+function preserveSkills(current: ServerProvider, next: ServerProvider): ServerProvider {
+    if (next.status !== "ready" || current.auth.status !== next.auth.status) return next;
+    if (current.auth.status === "authenticated" && (next.auth.status !== "authenticated" ||
+        current.auth.type !== next.auth.type || current.auth.email !== next.auth.email)) return next;
+    return { ...next, skills: current.skills };
+}
+
 export function makeManagedCodexSnapshot(options: {
     readonly input: ProviderDriverCreateInput<CodexSettings>;
     readonly settings: CodexSettings;
@@ -125,15 +133,21 @@ export function makeManagedCodexSnapshot(options: {
         return yield* makeManagedProviderSnapshot(initialSnapshot, options.host.shouldRunBackgroundWork({
             type: "provider-status", instanceId: options.input.instanceId,
         }), Effect.gen(function* () {
+            const executionOnly = yield* dispatchProbe;
             const result = yield* options.probeStatus({
-                instanceId: options.input.instanceId, settings: options.settings, env: options.env, host: options.host,
+                instanceId: options.input.instanceId, settings: options.settings, env: options.env, host: options.host, ...(executionOnly && { executionOnly }),
             });
             const cwd = options.host.paths.cwd;
             const launch = buildCodexClientOptions(options.settings, options.env, cwd);
             const executable = yield* Effect.promise(() => resolveExecutable(launch.binaryPath, launch.env.PATH ?? "", cwd));
-            return buildServerProviderSnapshot({ ...base, ...result, ...(executable && { executablePath: executable.file }), skills: result.status === "ready" ? yield* Effect.promise(options.userSkills) : [], checkedAt: nowIso(),
+            const next = buildServerProviderSnapshot({ ...base, ...result, ...(executable && { executablePath: executable.file }),
+                skills: !executionOnly && result.status === "ready" ? yield* Effect.promise(options.userSkills) : [], checkedAt: nowIso(),
                 models: mergeProviderModels(result.models ?? [], options.settings.customModels, mapCustomModelSetting),
             });
-        }));
+            return executionOnly ? (current: ServerProvider) => preserveSkills(current, next) : next;
+        }), {
+            probeKey: dispatchProbe,
+            firstCheck: refresh => refresh.pipe(Effect.provideService(dispatchProbe, true)),
+        });
     });
 }

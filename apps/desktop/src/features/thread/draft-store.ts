@@ -70,6 +70,7 @@ export interface ThreadInput extends SendDraft {
   pendingCommand?: FollowUpCommand;
   // Local only. Absence on pre-upgrade drafts is not an unbound thread.
   pendingBinding?: Pick<ThreadSummary, "projectId" | "worktreeId">;
+  acceptedInput?: { id: string; prompt: string; attachmentNames: string[] };
   acceptedRun?: string;
   pendingMessage?: {
     inputId?: string;
@@ -332,6 +333,11 @@ export function clearDeletedCrewMix(crewId: string) {
 }
 
 function settleThreadInput(draft: ThreadInput, snapshot: ThreadSnapshotWithHistory, terminalRunId?: string): ThreadInput {
+  const accepted = draft.acceptedInput;
+  if (accepted && (snapshot.inputs?.some(item => item.id === accepted.id) || snapshot.runs.some(run => run.inputId === accepted.id))) {
+    draft = { ...draft };
+    delete draft.acceptedInput;
+  }
   const message = draft.pendingMessage;
   const runId = message?.runId ?? draft.acceptedRun;
   if (!runId) return draft;
@@ -460,6 +466,9 @@ export function commitAcceptedSend(id: string, receipt: {
     const command = input?.pendingCommand;
     if (!command || command.commandId !== receipt.commandId) return state;
     const next = clearAcceptedDraft(input);
+    if (receipt.runId === null && normalizeDeliveryMode(receipt.deliveryMode) === "auto") {
+      next.acceptedInput = { id: receipt.inputId, prompt: command.prompt, attachmentNames: command.attachments.map(file => file.name) };
+    }
     if (normalizeDeliveryMode(receipt.deliveryMode) === "auto" && receipt.runId !== null) {
       next.pendingMessage = {
         inputId: receipt.inputId,
@@ -596,6 +605,9 @@ async function finalizePromotion(id: string, pending: LaunchThreadBody, result: 
       ...input,
       ...(presetBaseline !== undefined && { presetBaseline }),
       ...(selection && { selection }),
+      ...(!receipt.runId && { acceptedInput: {
+        id: receipt.inputId, prompt: pending.prompt, attachmentNames: (pending.attachments ?? []).map(file => file.name),
+      } }),
       ...(receipt.runId && {
         pendingMessage: {
           inputId: receipt.inputId,

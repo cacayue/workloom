@@ -38,7 +38,7 @@ export type ProviderSessionEvent = EventEnvelope & (
   | { readonly type: "insight.observed"; readonly providerThreadId: ProviderThreadId; readonly sample: ConversationInsightSample }
   | { readonly type: "session.updated"; readonly status: "ready" | "closing" }
   | ({ readonly type: "thread.updated"; readonly title: string | null } & ProviderResumeThreadInput)
-  | ({ readonly type: "turn.started"; readonly startedAt?: IsoDateTime | null } & ProviderTurnRef)
+  | ({ readonly type: "turn.started"; readonly native?: true; readonly startedAt?: IsoDateTime | null } & ProviderTurnRef)
   | ({ readonly type: "turn.plan"; readonly plan: LivePlan } & ProviderTurnRef)
   | ({ readonly type: "turn.usage"; readonly observation?: ProviderUsageObservation; readonly usage: AttemptUsage } & ProviderTurnRef)
   | ({ readonly type: "turn.terminal"; readonly adoptedSkills?: readonly string[]; readonly usage?: AttemptUsage;

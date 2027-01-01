@@ -3,6 +3,7 @@ import type { JsonRpcError } from "./protocol.ts";
 
 const CodexAppServerProtocolOperation = Schema.Literals([
   "request-timeout",
+  "dispatch-authority-changed",
   "encode-wire-message",
   "decode-wire-message",
   "decode-response-payload",

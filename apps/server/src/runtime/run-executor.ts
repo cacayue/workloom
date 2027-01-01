@@ -30,7 +30,7 @@ import type { RuntimeExecutionStore, CancellationStore } from "../shared/ports/r
 import { makeProviderSessionManager, type ProviderSessionManagerShape } from "./session-manager.ts";
 import type { ContinuityIntentMeta } from "./context-continuity.ts";
 import { type DispatchRunResult, dispatchRun } from "./run-dispatch.ts";
-import type { ExecutorState } from "./attempt-state.ts";
+import type { ActiveAttempt, ExecutorState } from "./attempt-state.ts";
 import { randomUUID } from "node:crypto";
 import { handleSessionEvent, handleSessionBroken } from "./attempt-events.ts";
 import { type AnswerAuthority, cancelRun, respondToPendingRequest, steer, steerTarget } from "./attempt-control.ts";
@@ -86,9 +86,25 @@ export function makeRunExecutor(options: RunExecutorOptions): RunExecutorShape {
     activeAttempts: new Map(),
     sessionManager: undefined as unknown as ProviderSessionManagerShape,
   };
+  const nativeStarts = new WeakSet<ActiveAttempt>();
   state.sessionManager = createSessionManager({
     ...(options.delegations && { hasActiveDelegations: (id: string) => options.delegations!.hasActiveDelegations(id) }),
-    onEvent: eventInput => handleSessionEvent(state, eventInput),
+    onEvent: eventInput => Effect.suspend(() => {
+      const { event, owner, threadId, providerSessionId } = eventInput;
+      if (options.measurement && event.type === "turn.started" && event.native && owner) {
+        const active = state.activeAttempts.get(owner.attemptId);
+        if (active && active.status !== "terminal" && active.threadId === threadId && event.threadId === threadId &&
+            active.runId === owner.runId && active.runId === event.runId && active.attemptId === event.attemptId &&
+            active.providerSessionId === providerSessionId && active.providerSessionId === event.providerSessionId &&
+            active.providerThreadId === event.providerThreadId &&
+            (!active.providerTurnId || active.providerTurnId === event.providerTurnId) && !nativeStarts.has(active)) {
+          nativeStarts.add(active);
+          options.measurement.observe({ source: "provider", stage: "activity" },
+            { threadId, runId: active.runId, attemptId: active.attemptId, reason: "started" }, Date.parse(event.startedAt ?? event.at));
+        }
+      }
+      return handleSessionEvent(state, eventInput);
+    }),
     onSessionBroken: brokenInput => handleSessionBroken(state, brokenInput),
     ...(options.onSessionClosed && { onSessionClosed: options.onSessionClosed }),
   });

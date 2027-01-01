@@ -5,7 +5,7 @@ import { storeOperation } from "./retry-store.ts";
 import { captureCheckpoint } from "./turn-checkpoint.ts";
 import type { ProviderTurnInput, HostInstructionBlock, ResolvedProviderAttachment } from "@workloom/provider-core";
 import type { ThreadId, RunId, ModelSelection, ProviderThreadId, AttemptId, ProviderSessionId, ProviderTurnId } from "@workloom/contracts";
-import { type ProviderRuntimePolicy, buildRuntimeInfoBlock, selectionReasoningEffort, type ProviderSessionError } from "@workloom/provider-core";
+import { type ProviderRuntimePolicy, buildRuntimeInfoBlock, selectionReasoningEffort, ProviderSessionError } from "@workloom/provider-core";
 import {
   type ExecutorState,
   toErrorInfo,
@@ -64,9 +64,12 @@ function prepareAttempt(
     });
     const adapter = yield* state.options.resolveAdapter(input.selection.instanceId).pipe(Effect.tapError(failPreparation));
     const resolveModel = state.options.resolveModel;
-    const revalidate = (refresh: boolean) => resolveModel ? Effect.tryPromise({
+    const authorityChanged = () => new RunExecutorError({
+      code: "Runtime:DispatchFailed", message: "实例能力或授权已变化，本次请求未发送。",
+    });
+    const resolveAuthority = (refresh: boolean) => resolveModel ? Effect.tryPromise({
       try: async () => {
-        const resolved = await resolveModel(input.selection, input.policy.interactionMode, refresh);
+        const resolved = await resolveModel(input.selection, input.policy.interactionMode, refresh, { adapter });
         resolveExecutionPolicy({
           requestedMode: input.policy.runtimeMode,
           requestedInteraction: input.policy.interactionMode,
@@ -74,20 +77,26 @@ function prepareAttempt(
           slotReadonly: false,
           ...(input.policy.maxRuntimeMode && { hostCeiling: input.policy.maxRuntimeMode }),
         });
+        return resolved.authority;
       },
       catch: cause => new RunExecutorError({
         code: "Runtime:DispatchFailed", message: cause instanceof RuntimeError && cause.params?.reason === "unauthenticated"
           ? "服务商未登录，请在设置中登录并重新检测。"
           : "原模型或固定权限已不可用，请刷新实例后重试。", cause,
       }),
-    }).pipe(Effect.andThen(state.options.resolveAdapter(input.selection.instanceId)),
-      Effect.flatMap(current => current === adapter ? Effect.void : Effect.fail(new RunExecutorError({
-        code: "Runtime:DispatchFailed", message: "实例配置已变化，已停止本次派发。",
-      })))) : Effect.void;
-    yield* revalidate(true).pipe(Effect.tapError(failPreparation));
-    const capabilities = yield* adapter.getCapabilities().pipe(
+    }).pipe(Effect.tap(authority => {
+      if (authority) return authority.isCurrent() ? Effect.void : Effect.fail(authorityChanged());
+      return state.options.resolveAdapter(input.selection.instanceId).pipe(Effect.flatMap(current => current === adapter
+        ? Effect.void : Effect.fail(new RunExecutorError({
+          code: "Runtime:DispatchFailed", message: "实例配置已变化，已停止本次派发。",
+        }))));
+    })) : Effect.succeed(undefined);
+    const authority = yield* measureRun(measurement, "model_refresh", links, resolveAuthority(true)).pipe(Effect.tapError(failPreparation));
+    const revalidate = authority ? Effect.suspend(() => authority.isCurrent() ? Effect.succeed(authority)
+      : Effect.fail(authorityChanged())) : resolveAuthority(false);
+    const capabilities = authority?.capabilities ?? (yield* adapter.getCapabilities().pipe(
       Effect.mapError(error => mapSessionError(error, "Runtime:DispatchFailed")), Effect.tapError(failPreparation),
-    );
+    ));
     // Both claim paths may beat listen(). Wait only in this dispatch fiber, before reading live authority.
     const selectMount = isMcpReachable(capabilities) && state.options.mountSelector
       ? yield* state.options.mountSelector : undefined;
@@ -110,6 +119,7 @@ function prepareAttempt(
     const enabled = !isManagedChild && state.options.delegations?.rootCollaborationEnabled(input.threadId) === true;
     const mcpScope = isManagedChild ? "board" as const : enabled ? "parent" as const : "root" as const;
     const toolMount = selectMount?.(mcpScope);
+    if (authority && !authority.isCurrent()) return yield* Effect.fail(authorityChanged()).pipe(Effect.tapError(failPreparation));
     const lease = yield* state.sessionManager
       .acquireForAttempt({
         adapter,
@@ -199,8 +209,10 @@ function rejectStart(state: ExecutorState, active: ActiveAttempt, cause: Cause.C
       }
       const finishedAt = state.now();
       const errorInfo = toErrorInfo(error);
-      const decision = (error.cause as ProviderSessionError | undefined)?.dispatchDecision;
-      if (!decision || active.providerTurnId) yield* Effect.orDie(state.sessionManager.closeSession(active.threadId));
+      const providerError = error.cause as ProviderSessionError | undefined;
+      const decision = providerError?.dispatchDecision;
+      if (!decision || active.providerTurnId || providerError?.code === "dispatch.authority_changed")
+        yield* Effect.orDie(state.sessionManager.closeSession(active.threadId));
       yield* settleAttemptLocked(state, active, decision && !active.providerTurnId
         ? { kind: decision, at: finishedAt, error: errorInfo }
         : { kind: "possiblyDelivered", loss: { at: finishedAt, reason: active.providerTurnId ? "streamLost" : "ackLost" } }, finishedAt);
@@ -213,7 +225,8 @@ export function dispatchRun(state: ExecutorState, input: DispatchRunInput): Effe
     const { active, blocks, revalidate } = yield* prepareAttempt(state, input);
     const { attemptId, lease } = active;
     // SQLite busy retries may have outlived the instance checked before session acquisition.
-    const checked = yield* Effect.exit(revalidate(false));
+    const links = attemptLinks(active);
+    const checked = yield* Effect.exit(measureRun(state.options.measurement, "model_snapshot", links, revalidate));
     if (Exit.isFailure(checked)) {
       const error = dispatchError(checked.cause);
       yield* Effect.orDie(state.sessionManager.closeSession(active.threadId));
@@ -222,7 +235,11 @@ export function dispatchRun(state: ExecutorState, input: DispatchRunInput): Effe
         { kind: "notSent", at, error: toErrorInfo(error) }, at));
       return yield* Effect.fail(error);
     }
-    const startTurnResult = yield* Effect.exit(measureRun(state.options.measurement, "dispatch", attemptLinks(active),
+    const authority = checked.value;
+    const authorizeStart = authority && (() => authority.isCurrent() ? undefined : new ProviderSessionError({
+      code: "dispatch.authority_changed", message: "实例能力或授权已变化，本次请求未发送。", dispatchDecision: "notSent",
+    }));
+    const startTurnResult = yield* Effect.exit(measureRun(state.options.measurement, "dispatch", links,
       lease.runtime
         .startTurn({
           threadId: input.threadId,
@@ -230,6 +247,7 @@ export function dispatchRun(state: ExecutorState, input: DispatchRunInput): Effe
           runId: input.runId,
           attemptId,
           prompt: input.prompt,
+          ...(authorizeStart && { authorizeStart }),
           ...(input.skills && { skills: input.skills }),
           ...(input.attachments && { attachments: input.attachments }),
           hostInstructions: [buildRuntimeInfoBlock({

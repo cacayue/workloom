@@ -10,6 +10,7 @@ export interface ConversationPaneProps {
   continuityId?: string | null | undefined;
   banners?: ReactNode;
   conversation: ReactNode;
+  launchMessage?: ReactNode;
   composerLead?: ReactNode;
   composer: ReactNode;
   projectName?: string | undefined;
@@ -23,6 +24,7 @@ export function ConversationPane({
   continuityId,
   banners,
   conversation,
+  launchMessage,
   composerLead,
   composer,
   projectName,
@@ -98,7 +100,7 @@ export function ConversationPane({
       >
         <div className={cn("relative mx-auto w-full max-w-[760px]", active && "my-auto shrink-0")}>
           {active ? (
-            <div ref={briefRef}><LiveWorkspaceBrief {...{projectName, fallbackProject, contextDisabled, onSelectProject}} /></div>
+            <div ref={briefRef}>{launchMessage ?? <LiveWorkspaceBrief {...{projectName, fallbackProject, contextDisabled, onSelectProject}} />}</div>
           ) : null}
 
           {!active ? composerLead : null}

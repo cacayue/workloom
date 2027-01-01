@@ -31,7 +31,10 @@ export function useTurnRetry(selection: ModelSelection | undefined, runtimeMode:
   blocked: boolean; setBusy: (busy: boolean) => void; setFailure: (failure: ThreadFailure | null) => void; refresh: (force: boolean) => void;
 }) {
   if (blocked || !selection) return undefined;
-  return async (input: RetryInput) => {
+  return async (input: RetryInput, revision?: {
+    body: Omit<FollowUpCommand, "commandId" | "retryOfInputId">;
+    accepted: () => void;
+  }) => {
     // Keep a lost receipt independent of the editable composer, even across remounts.
     const storeState = useDraftStore.getState();
     const frozen = storeState.threadInputs[input.threadId]?.pendingRetries?.[input.id];
@@ -75,11 +78,13 @@ export function useTurnRetry(selection: ModelSelection | undefined, runtimeMode:
     }
     const commandId = frozen?.commandId ?? crypto.randomUUID();
     return withSendClick(input.threadId, commandId, !!frozen, async click => {
-      if (!frozen && input.executionMentions?.some(entry => entry.kind === "crew" && !entry.presetIds?.length)) {
+      if (!revision && !frozen && input.executionMentions?.some(entry => entry.kind === "crew" && !entry.presetIds?.length)) {
         setFailure({ kind: "retryCrewUnknown" });
         return;
       }
-      const command = frozen ?? newRetry(input, commandId, selection, runtimeMode);
+      const command = frozen ?? (revision
+        ? { ...revision.body, commandId, retryOfInputId: input.id }
+        : newRetry(input, commandId, selection, runtimeMode));
       if (!frozen && !saveBeforeSend(() => updateThreadInput(input.threadId, draft => ({
         ...draft, pendingRetries: { ...draft.pendingRetries, [input.id]: command },
       })))) return;
@@ -100,7 +105,8 @@ export function useTurnRetry(selection: ModelSelection | undefined, runtimeMode:
       try {
         const result = await threads.send(input.threadId, command, "retry", click);
         forget();
-        if (result.kind !== "accepted") setFailure({ kind: "sendCommandConflict" });
+        if (result.kind === "accepted") revision?.accepted();
+        else setFailure({ kind: "sendCommandConflict" });
       } catch (error) {
         const rejected = !frozen && isSendRejected(error);
         if (rejected) forget();

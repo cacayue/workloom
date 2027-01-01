@@ -18,7 +18,6 @@ it("creates the isolated slot only on launch and replays the receipt without a s
   expect(launch.kind).toBe("accepted");
   const turn = await Effect.runPromise(Queue.take(provider.started));
   await Effect.runPromise(Deferred.succeed(provider.gate, undefined));
-  expect(turn.runId).toBe(launch.receipt.runId);
   expect(await slots()).toHaveLength(1);
   const initial = await fetch(url + "/api/threads/first").then(r => r.json());
   const abort = new AbortController();

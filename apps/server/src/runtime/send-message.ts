@@ -3,10 +3,11 @@ import { admit, rejectionCode, replayReceipt } from "./send-measurement.ts";
 import { matchReceipt } from "../shared/send-receipt.ts";
 import type { AttachmentStore } from "./attachment-store.ts";
 import { executionTargetKey, normalizeDeliveryMode } from "@workloom/contracts";
+import { authorizeReferences } from "./thread-reference.ts";
 import { RuntimeError } from "../shared/runtime-errors.ts";
 import { createHash } from "node:crypto";
-import type { AcceptSendResult, ModelSelection, FirstExecutionContext, IsoDateTime, SendCommandInput, SendCommandPayload, ThreadId } from "@workloom/contracts";
-import type { SendCommandStore, WorkspaceBinding, ResolvedExecutionMetadata } from "../shared/ports/runtime-stores.ts";
+import type { AcceptSendResult, ModelSelection, IsoDateTime, SendCommandInput, SendCommandPayload, ThreadId } from "@workloom/contracts";
+import type { CommandPreparation, SendCommandStore } from "../shared/ports/runtime-stores.ts";
 
 function executionMentionFingerprintKey(ref: NonNullable<SendCommandPayload["executionMentions"]>[number]) {
   switch (ref.kind) {
@@ -47,11 +48,13 @@ export function fingerprintCommand(payload: readonly unknown[], selection: Model
 
 export function createSendMessageUseCase(deps: {
   deliverSteer?: (inputId: string, runId: string, prompt: string, signal?: AbortSignal, attachments?: SendCommandInput["attachments"], fragments?: SendCommandInput["promptFragments"]) => Promise<void>;
+  retryAccepted?: (threadId: ThreadId, inputId: string) => void;
   hasPendingRequests?: (id: ThreadId) => boolean;
   claim?: AttachmentStore["claim"];
   authorizeThreadAccess: (scope: string, threadId: ThreadId) => void | Promise<void>;
-  prepare: (command: SendCommandInput) => Promise<{ checkedBinding: WorkspaceBinding; firstContext: FirstExecutionContext; resolvedExecution?: ResolvedExecutionMetadata;
-    followUp?: NonNullable<Parameters<SendCommandStore["accept"]>[0]["followUp"]> }>;
+  prepare: (command: SendCommandInput) => Promise<CommandPreparation & {
+    followUp?: NonNullable<Parameters<SendCommandStore["accept"]>[0]["followUp"]>;
+  }>;
   store: Pick<SendCommandStore, "lookup" | "accept">;
   now: () => IsoDateTime;
 }) {
@@ -96,9 +99,11 @@ export function createSendMessageUseCase(deps: {
     const concurrent = checkAdmission();
     if (concurrent) return concurrent;
     await deps.authorizeThreadAccess(command.scope, command.threadId);
+    await authorizeReferences(command, deps.authorizeThreadAccess);
     const result = deps.store.accept({ command, payloadFingerprint, ...workspace, at: deps.now() });
     if (result.kind !== "accepted") return result;
     committed();
+    if (result.retryHead) deps.retryAccepted?.(command.threadId, result.receipt.inputId);
     if (result.steerRunId) {
       const { threadId, commandId, inputId } = result.receipt;
       const links = { threadId, commandId, inputId, runId: result.steerRunId };

@@ -69,6 +69,7 @@ export interface QueueTrayProps {
   onCancel?: ((inputId: string) => void) | undefined;
   resumeKey?: string | undefined;
   onResumeQueue?: (() => void) | undefined;
+  wrapPromptOnMobile?: boolean;
   renderDetails?: (inputId: string) => React.ReactNode;
   className?: string | undefined;
 }
@@ -128,6 +129,7 @@ export function QueueTray({
   resumeKey,
   onResumeQueue,
   renderDetails,
+  wrapPromptOnMobile = false,
   className,
 }: QueueTrayProps) {
   const { t } = useTranslation("workbench");
@@ -158,10 +160,11 @@ export function QueueTray({
     ? "queueBindingGuide"
     : items[0]?.needsModel ? "queueMissingModelGuide"
     : items[0] && canReviseQueued(items[0]) ? "queuePreflightGuide" : "queueContextGuide";
-  const isUserStop = queueState === "paused" && queuePauseReason === "user_stop";
-  const retained = heldRun && isUserStop;
+  const showPausedCount = queueState === "paused" && (queuePauseReason === "user_stop" ||
+    (queuePauseReason === "preflight_failed" && !failure && !unknownSteer));
+  const retained = heldRun && queuePauseReason === "user_stop";
   const pendingCount = items.length + Number(retained);
-  const isPreflightFailed = queueState === "paused" && queuePauseReason === "preflight_failed";
+  const isPreflightFailed = queueState === "paused" && queuePauseReason === "preflight_failed" && !showPausedCount;
   const steerTooltip = canSteer ? t("queueSendNow") : (steerDisabledReason ?? t("queueSteerUnavailable"));
 
   return (
@@ -172,7 +175,7 @@ export function QueueTray({
         className,
       )}
     >
-      {isUserStop && (
+      {showPausedCount && (
         <div
           className={cn(
             "flex flex-wrap items-center justify-between gap-2 rounded-lg bg-subtle/80 px-3 py-2 text-[12px]",
@@ -236,7 +239,7 @@ export function QueueTray({
         </div>
       )}
 
-      {!isUserStop && !isPreflightFailed && items.length > 0 && (
+      {!showPausedCount && !isPreflightFailed && items.length > 0 && (
         <div className="flex items-center justify-between gap-2 px-1 text-[11px] text-secondary">
           <div className="flex items-center gap-1.5">
             <StatusDot tone="sage" />
@@ -315,7 +318,7 @@ export function QueueTray({
                   )}
                   {unknownSteer && item.sourceKind === "user" && (uncertain || item.targetRunId == null) &&
                     <Badge tone={uncertain ? "amber" : "neutral"}>{t(uncertain ? "queueUnconfirmedSteer" : "queueEnqueued")}</Badge>}
-                  <span className="min-w-0 flex-1 truncate text-primary" title={displayPrompt}>
+                  <span className={cn("min-w-0 flex-1 text-primary", wrapPromptOnMobile ? "max-sm:[overflow-wrap:anywhere] sm:truncate" : "truncate")} title={displayPrompt}>
                     {displayPrompt}
                   </span>
                   {item.attachmentCount != null && item.attachmentCount > 0 && (

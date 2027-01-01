@@ -221,7 +221,7 @@ export const threadInputs = sqliteTable("thread_inputs", {
   mainPresetJson: text("main_preset_json", { mode: "json" }).$type<MainPresetInput>(),
   attachmentsJson: text("attachments_json", { mode: "json" }).$type<ThreadInput["attachments"]>().notNull(),
   targetRunId: text("target_run_id").references((): AnySQLiteColumn => runs.id),
-  expectedBindingJson: text("expected_binding_json", { mode: "json" }).$type<ThreadBinding | null>(),
+  expectedBindingJson: text("expected_binding_json", { mode: "json" }).$type<(ThreadBinding & { readonly checkoutRoot?: string }) | null>(),
   lastPreflightErrorJson: text("last_preflight_error_json", { mode: "json" }).$type<ThreadInput["lastPreflightError"]>(),
 }, t => [
   index("thread_input_queue").on(t.threadId, t.status, t.position, t.createdAt, t.id),

@@ -216,6 +216,7 @@ export const queueActionSchema = z.discriminatedUnion("kind", [
   }),
   z.object({ kind: z.literal("reorder"), position: z.number().int().nonnegative() }),
   z.object({ kind: z.literal("cancel") }),
+  z.object({ kind: z.literal("retry") }),
   z.object({ kind: z.literal("promote_to_steer") }),
 ]).superRefine((action, ctx) => {
   if (action.kind !== "edit" || action.promptFragments === undefined) return;

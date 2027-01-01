@@ -189,6 +189,15 @@ export function createExecutionPresetsService({ store, workspaceStore, listSnaps
     };
   }
 
+  function visibleCrew(crewId: string, scopeProjectId?: string | null) {
+    assertScopeProjectReadable(scopeProjectId);
+    const crew = store.getCrewById(crewId);
+    if (!crew) throw new ExecutionPresetError("not_found", "Crew:NotFound", "Crew 不存在。");
+    if (!isVisibleInScope(crew.projectId, scopeProjectId))
+      throw new ExecutionPresetError("forbidden", "Crew:Forbidden", "Crew 不在当前项目可见范围内。");
+    return crew;
+  }
+
   // Expose only visible members. A preset shared by several crews is one candidate.
   function team(scopeProjectId?: string | null) {
     const mode = routingMode?.() ?? "prefer";
@@ -285,13 +294,17 @@ export function createExecutionPresetsService({ store, workspaceStore, listSnaps
       return store.listVisibleCrews(scopeProjectId);
     },
 
+    crewForMention(crewId: string, scopeProjectId?: string | null) {
+      const crew = visibleCrew(crewId, scopeProjectId);
+      const members = store.getPresetsByIds(crew.presetIds);
+      return { ...crew, missingMembers: crew.presetIds.some(id => {
+        const member = members.get(id);
+        return !member || !isVisibleInScope(member.projectId, scopeProjectId) || member.runtimeModeReselectionRequired === true;
+      }) };
+    },
+
     async getCrew(crewId: string, scopeProjectId?: string | null): Promise<Mutable<CrewDetail>> {
-      assertScopeProjectReadable(scopeProjectId);
-      const crew = store.getCrewById(crewId);
-      if (!crew) throw new ExecutionPresetError("not_found", "Crew:NotFound", "Crew 不存在。");
-      if (!isVisibleInScope(crew.projectId, scopeProjectId)) {
-        throw new ExecutionPresetError("forbidden", "Crew:Forbidden", "Crew 不在当前项目可见范围内。");
-      }
+      const crew = visibleCrew(crewId, scopeProjectId);
       const snapshots = await Effect.runPromise(listSnapshots);
       const presetsById = store.getPresetsByIds(crew.presetIds);
       return buildCrewDetail(crew, scopeProjectId, presetsById, snapshots);
