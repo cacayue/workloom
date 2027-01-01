@@ -3,6 +3,7 @@
 当前工作从[里程碑与 Feature](../milestones/)和[本地工作项](../work/)接手。运行 `pnpm pm:status` 查看进度。验收标准、执行步骤和证据随工作项保存，不按状态移动文件。
 
 ## 当前计划
+- [子代理会话读取链路精简 · V2](2027-01-01-member-reading/PLAN.md) · [独立验收](2027-01-01-member-reading/PLAN.md#独立验收) · [规划工作项](../work/member-reading-plan.md)
 - [对话选文引用与批注 · 方案 A](2027-01-01-selection-citation/PLAN.md) · [P0 先清理旧引用](2027-01-01-selection-citation/PLAN.md#p0-先清理旧引用) · [规划工作项](../work/selection-citation-plan.md)
 - [父子代理运行权限与统一菜单](2027-01-01-permissions/PLAN.md) · [实施顺序](2027-01-01-permissions/PLAN.md#实施顺序) · [规划工作项](../work/unified-permissions-plan.md) · [普通评审方案 A](../work/delegation-review-mode.md)
 - [会话任务进度统一重构](2027-01-01-task-progress/PLAN.md) · [先清理再开发](2027-01-01-task-progress/PLAN.md#交付顺序) · [规划工作项](../work/task-progress-plan.md)

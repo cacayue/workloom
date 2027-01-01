@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { decodeSseFrame } from "@/api/decode-sse-frame";
 import { receiveFrame, liveReceived, replayReceived, snapshotReceived } from "@/api/send-measurement";
 import { appendConnectionId, classifyDecodeFailure, classifySnapshotStatus, createStreamDiagnostic, newDiagnosticId } from "@/api/session-diagnostics";
-import { useCallback, useEffect, useState, useRef } from "react";
+import { useCallback, useEffect, useEffectEvent, useState, useRef } from "react";
 import { CITATION_VERSION, THREAD_STREAM_PATH, threadStreamEventSchema, type BoardView, type ThreadLiveSnapshot, type ThreadSnapshotWithHistory, type ThreadStreamEvent } from "@workloom/contracts";
 import { ThreadAccessRecheckError, checkedHistory, onHistoryDenied, threads } from "./api";
 import { hasThreadGrant, takeThreadGrant } from "./thread-admission";
@@ -61,7 +61,7 @@ export async function refreshDelegations(id: string, signal: AbortSignal) {
   }
 }
 
-export function useThreadStream(id: string | undefined, active: boolean) {
+export function useThreadStream(id: string | undefined, active: boolean, memberGrant?: WeakRef<ThreadSnapshotWithHistory>) {
   const client = useQueryClient();
   const cachedView = useThreadView(id);
   const [retrySession, setRetrySession] = useState(0);
@@ -73,7 +73,9 @@ export function useThreadStream(id: string | undefined, active: boolean) {
     syncReady: boolean;
   } | null>(null);
   const streamScope = active && id ? id : null;
-  const permitted = hasThreadGrant(id, cachedView?.snapshot);
+  const permitted = hasThreadGrant(id, cachedView?.snapshot) ||
+    (!!cachedView && memberGrant?.deref() === cachedView.snapshot);
+  const admittedMember = useEffectEvent((snapshot: ThreadSnapshotWithHistory) => memberGrant?.deref() === snapshot);
   const [sessionState, setSessionState] = useState(() => ({ scope: streamScope, session: 1, permitted }));
   if (sessionState.scope !== streamScope) {
     setSessionState(prev => ({ scope: streamScope, session: prev.session + 1, permitted }));
@@ -502,7 +504,7 @@ export function useThreadStream(id: string | undefined, active: boolean) {
     };
     const cached = current();
     if (!cached || cached.seeded || cached.settling) void read(initial?.result);
-    else if (initial?.authorized === cached.snapshot) {
+    else if (initial?.authorized === cached.snapshot || admittedMember(cached.snapshot)) {
       touchView(id);
       accept(cached.snapshot);
       connect();

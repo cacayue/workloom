@@ -33,7 +33,7 @@ export function ThreadBackgroundJobs({ threadId, enabled, running, taskProgress,
       await client.cancelQueries({ queryKey });
       client.setQueryData(queryKey, view);
     }}
-    renderConversation={(content, dock, inspect) =>
-      <RunJobs.Provider value={content}>{renderParent(dock, inspect)}</RunJobs.Provider>}
+    renderConversation={(content, ...args) =>
+      <RunJobs.Provider value={content}>{renderParent(...args)}</RunJobs.Provider>}
   />;
 }

@@ -195,6 +195,7 @@ export {
   memberRunAttemptDetailSchema,
   memberDirectoryQuerySchema,
   memberDirectoryResponseSchema,
+  memberAccessResponseSchema,
   memberDetailResponseSchema,
   type MemberReuseBlockReason,
   type MemberReuseEligibility,
@@ -204,6 +205,7 @@ export {
   type MemberRunAttemptDetail,
   type MemberDirectoryQuery,
   type MemberDirectoryResponse,
+  type MemberAccessResponse,
   type MemberDetailResponse,
 } from "./member-projection.ts";
 export * from "./run-details.ts";

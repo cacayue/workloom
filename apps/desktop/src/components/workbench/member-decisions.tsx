@@ -4,7 +4,7 @@ import { taskSourceLabel } from "@/features/thread/member-projection";
 import { sameDelegationBinding } from "@/lib/delegation-binding";
 import { memberTabId, useRightPanelStore } from "@/stores/right-panel-store";
 import { ReviewOutlet } from "@/lib/review-slots";
-import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArtifactCardGrid, PlainPrLink } from "@/features/thread/artifact-card";
 import { buildDeliverableArtifacts, type DeliverableArtifactItem } from "@/features/thread/artifact-projection";
 import type { TurnArtifactItem } from "@/features/thread/turn-reading-layout";
@@ -74,7 +74,8 @@ export interface DecisionProps extends Omit<DelegationWorkbenchProps, "renderPar
   onDenied: (thread: string) => void;
   retryAccess?: () => void;
   readCurrent: (thread: string, task?: Task) => Promise<ThreadSnapshotWithHistory>;
-  renderParent: (dock: ReactNode, inspect: (id: string) => void, pending: NonNullable<DelegationWorkbenchProps["requests"]>) => ReactNode;
+  renderParent: (dock: ReactNode, inspect: (id: string) => void, pending: NonNullable<DelegationWorkbenchProps["requests"]>,
+    identities: Parameters<DelegationWorkbenchProps["renderParent"]>[2]) => ReactNode;
   respond?: ((thread: string, id: string, body: RespondRuntimeRequestBody) => Promise<{ status: "resolved"; decision?: RuntimeRequestDecisionRecord | undefined }>) | undefined;
 }
 
@@ -113,11 +114,13 @@ function Workspace(props: WorkspaceProps) {
     target.scrollIntoView({ block: "nearest" });
   }, [isOffline]);
 
+  const sourceTasks = props.state === "draft" ? undefined : props.tasks;
+  const ordered = useMemo(() => (sourceTasks ?? []).filter(task => task.parentThreadId === props.parentId)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)), [sourceTasks, props.parentId]);
+
   if (props.state === "draft") return <WorkingBoardWorkbench {...props.draft} />;
   const { workingBoard, background, taskProgress, parentReady = true, memberReady = true, parentId, parentRequests, parentDecisions, parentReviews,
     tasks, respond, state: _state, offline: _offline, retry, onDenied, readCurrent, renderParent, ...shell } = props;
-  const ordered = tasks.filter(task => task.parentThreadId === parentId)
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
 
   const name = (task: Task) => taskSourceLabel(task, ordered);
 
@@ -402,7 +405,7 @@ function Workspace(props: WorkspaceProps) {
     const expectedOriginTab = memberTabId(item.sourceThreadId, item.delegationId, item.isHistorical);
     const originTabId = active?.kind === "member"
       && active.childThreadId === item.sourceThreadId
-      && (item.isHistorical ? active.delegationId === item.delegationId : !active.delegationId)
+      && (active.delegationId === item.delegationId || (!item.isHistorical && !active.delegationId))
       ? active.id
       : expectedOriginTab;
     useRightPanelStore.getState().openFileTab(parentId, item.pathOrRef, undefined, item.sourceThreadId, {
@@ -525,7 +528,7 @@ function Workspace(props: WorkspaceProps) {
         </div>;
       },
     },
-    renderParent: (lead, inspect) => renderParent(lead, inspect, requests),
+    renderParent: (lead, inspect, identities) => renderParent(lead, inspect, requests, identities),
   };
   if (background) return <ThreadBackgroundJobs {...workbench} {...background} threadId={parentId} board={workingBoard} taskProgress={taskProgress} />;
   return workingBoard ? <WorkingBoardWorkbench {...workbench} board={workingBoard} /> : <DelegationWorkbench {...workbench} />;

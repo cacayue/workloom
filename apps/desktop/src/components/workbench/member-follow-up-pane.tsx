@@ -18,6 +18,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiClientError } from "@/api/orpc-client";
+import { usePanelNavigationSuppression } from "@/components/ui/motion";
 import { Button } from "@/components/ui/button";
 import { withSendClick } from "@/api/send-measurement";
 import { composerAction } from "@/features/thread/composer-action";
@@ -293,14 +294,16 @@ export function MemberFollowUpPane({
           : undefined;
   const sendBlockedByPolicy = Boolean(policyState) || !policyReady || !effectiveMode || previewSelectionMismatch;
 
-  // The child run can render before the parent publishes its new delegation ID.
+  const historicalTask = historical ? selected.id : undefined;
+  // Suppress the entrance of restored messages, not subsequent live replies.
+  const opening = usePanelNavigationSuppression(JSON.stringify([selected.id, view?.status]));
   useLayoutEffect(() => {
     atBottom.current = true;
-  }, [thread, historical ? selected.id : undefined, view?.status]);
+  }, [thread, historicalTask, view?.status]);
   useLayoutEffect(() => {
     const node = scroll.current;
     if (node && atBottom.current && view?.status === "ready") node.scrollTop = node.scrollHeight;
-  }, [thread, historical ? selected.id : undefined, view?.status, latestRunId]);
+  }, [thread, historicalTask, view?.status, latestRunId]);
 
   const [queueSlot, setQueueSlot] = useState<HTMLDivElement | null>(null);
   const queueTray = !historical && <div ref={setQueueSlot} />;
@@ -460,7 +463,7 @@ export function MemberFollowUpPane({
   return (
     <ConversationPane active={false}
       conversation={
-        <div ref={scroll} className="min-h-0 min-w-0 flex-1 scroll-pb-20 overflow-y-auto [scrollbar-width:none]"
+        <div ref={scroll} data-motion-suppressed={opening ? "true" : undefined} className="min-h-0 min-w-0 flex-1 scroll-pb-20 overflow-y-auto [scrollbar-width:none]"
           onScroll={({ currentTarget }) => {
             atBottom.current = currentTarget.scrollHeight - currentTarget.clientHeight - currentTarget.scrollTop <= 1;
           }}>

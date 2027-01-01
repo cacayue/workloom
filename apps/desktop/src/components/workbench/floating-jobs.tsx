@@ -19,7 +19,7 @@ import { BoardReader, WorkingBoardWorkbench } from "./working-board";
 
 type Action = "stop" | "restart" | "retry";
 type Props = Omit<ComponentProps<typeof WorkingBoardWorkbench>, "jobs" | "renderParent"> & {
-  renderConversation: (content: (thread: string, run: string) => ReactNode, dock: ReactNode, inspect: (id: string) => void) => ReactNode;
+  renderConversation: (content: (thread: string, run: string) => ReactNode, ...args: Parameters<ComponentProps<typeof WorkingBoardWorkbench>["renderParent"]>) => ReactNode;
   jobs: readonly Job[] | "loading" | "error";
   refresh: () => void;
   threadId: string;
@@ -306,7 +306,7 @@ function ThreadJobs({ selectedCrew, board, members = [], threadId, jobs, refresh
             confirmDisabled={!current || !active(current)} onCancel={cancel}
             onConfirm={() => confirmation && void run(confirmation)} />
       <div className={persistent ? "min-h-0 flex-1 pr-[304px]" : "min-h-0 flex-1"}>
-        <WorkingBoardWorkbench {...workbench} externalRoster={openMember} members={members} fullViewport={false} showHeader={false} renderParent={(dock, inspect) => <>
+        <WorkingBoardWorkbench {...workbench} externalRoster={openMember} members={members} fullViewport={false} showHeader={false} renderParent={(...args) => <>
           {renderConversation((owner, runId) => {
     if (threadId !== owner) return null;
     const tasks = rows.filter(job => job.runId === runId);
@@ -326,7 +326,7 @@ function ThreadJobs({ selectedCrew, board, members = [], threadId, jobs, refresh
       </div>)}
       {deleted && <p className="p-3">{t("jobsDeleted")}</p>}
     </div>;
-  }, dock, inspect)}
+  }, ...args)}
         </>} />
       </div>
     </Popover.Root>

@@ -5,7 +5,7 @@ export function isAccessDenied(error: unknown) {
   return error instanceof ApiClientError && (error.status === 401 || error.status === 403);
 }
 
-export function isMemberDetailDenied(detail: MemberDetailResponse) {
+export function isMemberDetailDenied(detail: Pick<MemberDetailResponse, "member" | "readable">) {
   return !detail.readable || detail.member.reuse.reasonCode === "caller_not_authorized";
 }
 
