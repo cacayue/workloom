@@ -4,6 +4,8 @@
 
 读根至目标 AGENTS.md，核分支、HEAD、全部差量，保护他人工作和数据。凭据走安全存储或环境变量，不提交秘密、会话或私有数据。结构先查 [CodeGraph](.agents/mcp/codegraph.md)，过期、缺索引或需精确上下文读源码；外部先查 [Reference](Reference/AGENTS.md)，缺上游先拉再分析。
 
+讨论稿留在对话，正式建单用独立工作树。遇到 DIRTY_MAIN 或准备恢复备份，先按[主仓改动核对](docs/handbook/workflows/issue-driven-development.md#主仓改动核对)处理。
+
 项目资料优先按[证据规则](artifacts/AGENTS.md)归档。
 
 [目录职责](docs/handbook/repository-layout.md) · [本地工作项与远端镜像](docs/decisions/0021-arch-driven-local-pm.md)
