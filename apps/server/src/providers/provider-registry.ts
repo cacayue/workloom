@@ -1,16 +1,17 @@
+import { measureRuntime } from "../shared/measurement-context.ts";
 import { supportsInteraction } from "../shared/interaction-mode.ts";
 import { registryEntries } from "../shared/provider-instances.ts";
 import { acceptsBinding, attachBindings, compatibleConfig, currentBindingOwners } from "../shared/native-bindings.ts";
 import { isMcpReachable } from "../shared/mcp-reachability.ts";
 import { instanceProbeTimeoutMs } from "./probe-timeout.ts";
-import { probeModel } from "./probe-model.ts";
+import { dispatchProbe, probeModel } from "./probe-model.ts";
 import { executableModes, findInvalidModelOption } from "./snapshot-policy.ts";
 import {
   getProviderSnapshotUnavailableReason, normalizeModelSelection, THREAD_RUNTIME_MODE,
-  type ProviderLogin, type ModelSelection, type ProviderDriverKind, type ProviderInteractionMode, type ProviderInstanceConfig, type ProviderInstanceId,
+  type ProviderCapabilities, type ProviderLogin, type ModelSelection, type ProviderDriverKind, type ProviderInteractionMode, type ProviderInstanceConfig, type ProviderInstanceId,
   type ServerProvider, type ServerSettings, type ThreadId, type ThreadProviderBinding,
 } from "@workloom/contracts";
-import { ProviderDriverError, type ProviderInstance } from "@workloom/provider-core";
+import { ProviderDriverError, type ProviderAdapter, type ProviderInstance } from "@workloom/provider-core";
 import { isDeepStrictEqual } from "node:util";
 import { Context, Deferred, Effect, Fiber, Layer, Scope, Exit, Semaphore } from "effect";
 import { RunExecutorError, RuntimeError } from "../shared/runtime-errors.ts";
@@ -21,17 +22,43 @@ export const providersRouteTimeoutMs = (raw = process.env.WORKLOOM_PROBE_TIMEOUT
 
 // Keep a timeout visible to every reader, including dispatch, until a newer probe finishes.
 function monitoredSnapshot(instance: ProviderInstance, owner: Scope.Scope) {
-  const lock = Semaphore.makeUnsafe(1);
+  // Serialize probe outcomes, but let readers use the published snapshot during a refresh.
+  const refreshLock = Semaphore.makeUnsafe(1);
   let failure: string | undefined;
-  const getSnapshot = lock.withPermit(instance.snapshot.getSnapshot.pipe(Effect.map((snapshot): ServerProvider =>
-    failure ? { ...snapshot, status: "error", message: failure, supportedRuntimeModes: [] } : snapshot)));
-  const refresh = lock.withPermit(refreshInstance(instance, owner).pipe(
-    Effect.onExit(exit => Effect.sync(() => {
-      failure = Exit.isFailure(exit) ? "能力检测已中断，请重新检测。"
-        : exit.value.status === "error" ? exit.value.message ?? "能力检测失败，请重新检测。" : undefined;
-    })),
-  ));
-  return { ...instance.snapshot, getSnapshot, refresh };
+  const getSnapshot = instance.snapshot.getSnapshot.pipe(Effect.map((snapshot): ServerProvider =>
+    failure ? { ...snapshot, status: "error", message: failure, supportedRuntimeModes: [] } : snapshot));
+  let pending = 0;
+  let epoch = 0;
+  let latest: { model: string; check: Promise<ServerProvider> } | undefined;
+  const refresh = Effect.acquireUseRelease(
+    Effect.sync(() => { pending++; }),
+    () => refreshLock.withPermit(refreshInstance(instance, owner).pipe(
+      Effect.onExit(exit => Effect.sync(() => {
+        failure = Exit.isFailure(exit) ? "能力检测已中断，请重新检测。"
+          : exit.value.status === "error" ? exit.value.message ?? "能力检测失败，请重新检测。" : undefined;
+      })),
+    )),
+    () => Effect.sync(() => { pending--; epoch++; }),
+  );
+  return {
+    ...instance.snapshot, getSnapshot,
+    refresh: Effect.suspend(() => { latest = undefined; return refresh; }),
+    checkForDispatch(model: string) {
+      if (latest?.model === model) return latest.check;
+      const check = Effect.runPromise(refresh.pipe(
+        Effect.provideService(probeModel, model), Effect.provideService(dispatchProbe, true),
+      )).finally(() => { if (latest?.check === check) latest = undefined; });
+      latest = { model, check };
+      return check;
+    },
+    // Capture both registry probes and driver-owned refreshes (e.g. after login).
+    readAuthority() {
+      const current = epoch;
+      const driverEpoch = instance.snapshot.refreshEpoch?.();
+      if (pending || (instance.snapshot.refreshEpoch && driverEpoch === undefined)) return undefined;
+      return () => !pending && current === epoch && driverEpoch === instance.snapshot.refreshEpoch?.();
+    },
+  };
 }
 
 function refreshInstance(instance: ProviderInstance, owner: Scope.Scope) {
@@ -84,18 +111,20 @@ function createEntry(providerDrivers: ProviderDriverRegistry, instanceId: Provid
   });
 }
 
+type RegisteredInstance = Effect.Success<ReturnType<typeof createEntry>>["instance"];
+type DispatchAuthority = {
+  readonly capabilities: ProviderCapabilities;
+  readonly isCurrent: () => boolean;
+};
+type DispatchCheck = { readonly adapter: ProviderAdapter };
+type ResolvedModel = {
+  readonly selection: ModelSelection;
+  readonly supportedRuntimeModes: ProviderCapabilities["supportedRuntimeModes"];
+  readonly authority?: DispatchAuthority;
+};
+
 function registryView({ providerDrivers, cwd: defaultCwd, preferredDefaultDrivers = [], defaultModelSelection, settings }: Options, entries: readonly Effect.Success<ReturnType<typeof createEntry>>[]) {
     const instances = entries.map(entry => entry.instance);
-    // Only concurrent dispatches share work. A manual refresh must start a new check.
-    const dispatchChecks = new Map<string, Promise<ServerProvider>>();
-    function checkForDispatch(instance: ProviderInstance, model: string) {
-      const key = JSON.stringify([instance.instanceId, model]);
-      const pending = dispatchChecks.get(key);
-      if (pending) return pending;
-      const check = Effect.runPromise(instance.snapshot.refresh.pipe(Effect.provideService(probeModel, model))).finally(() => dispatchChecks.delete(key));
-      dispatchChecks.set(key, check);
-      return check;
-    }
     const firstChecks = new Map(entries.map(entry => [entry.instance.instanceId, entry.firstCheck]));
     const findEnabled = (id: ProviderInstanceId) => instances.find(i => i.enabled && i.instanceId === id);
     const modelUnavailable = (snapshot: ServerProvider) => new RuntimeError("Runtime:ModelUnavailable", undefined,
@@ -117,27 +146,17 @@ function registryView({ providerDrivers, cwd: defaultCwd, preferredDefaultDriver
       );
     const snapshotWithCapabilities = (instance: ProviderInstance) =>
       instance.enabled ? instance.snapshot.getSnapshot.pipe(Effect.flatMap(snapshot => withCapabilities(instance, snapshot))) : instance.snapshot.getSnapshot;
-    const initialSnapshot = (instance: ProviderInstance) => Effect.gen(function* () {
+    const firstCheck = (instance: ProviderInstance) => Effect.gen(function* () {
       const check = firstChecks.get(instance.instanceId);
       if (check) yield* Fiber.join(check);
-      return yield* instance.snapshot.getSnapshot;
     }).pipe(Effect.timeout(instanceProbeTimeoutMs()), Effect.mapError(() => new RuntimeError("Runtime:ModelUnavailable")));
-    const selectionFor = (instance: ProviderInstance, purpose: "execution" | "history") => Effect.gen(function* () {
+    const initialSnapshot = (instance: ProviderInstance) => firstCheck(instance).pipe(Effect.andThen(instance.snapshot.getSnapshot));
+    const historySelection = (instance: ProviderInstance) => Effect.gen(function* () {
       const snapshot = yield* initialSnapshot(instance);
       const global = settings ? settings().defaultModelSelection : defaultModelSelection;
       const configured = global?.instanceId === instance.instanceId ? global : null;
-      if (purpose === "execution" && !readyForExecution(snapshot)) return yield* Effect.fail(modelUnavailable(snapshot));
-      const pending = configured && snapshot.models.find(item => item.slug === configured.model)?.optionsPending;
-      const selected = purpose === "execution" && pending && configured?.options?.length
-        ? yield* Effect.promise(() => checkForDispatch(instance, configured.model))
-        : snapshot;
-      if (purpose === "execution" && !readyForExecution(selected)) return yield* Effect.fail(modelUnavailable(selected));
-      const { models } = selected;
-      const model = configured && purpose === "execution" ? models.find(m => m.slug === configured.model)
-        : models.find(m => m.slug === configured?.model) ?? models.find(m => m.isDefault) ?? models[0];
-      if (purpose === "execution" && configured && (!model || findInvalidModelOption(model, configured.options))) {
-        return yield* Effect.fail(new RuntimeError("Runtime:ModelUnavailable"));
-      }
+      const { models } = snapshot;
+      const model = models.find(m => m.slug === configured?.model) ?? models.find(m => m.isDefault) ?? models[0];
       if (!model) return yield* Effect.fail(new Error("实例没有可用模型：" + instance.instanceId));
       return normalizeModelSelection(configured?.model === model.slug ? configured : { instanceId: instance.instanceId, model: model.slug }, model);
     });
@@ -169,40 +188,58 @@ function registryView({ providerDrivers, cwd: defaultCwd, preferredDefaultDriver
           code: "Runtime:ProviderNotFound", message: `Provider instance unavailable: ${id}`,
         }));
       },
-      async resolveModel(requested: ModelSelection | undefined, interactionMode?: ProviderInteractionMode, refresh = false) {
-        let instance: ProviderInstance | undefined;
-        let selection: ModelSelection;
+      async resolveModel(requested: ModelSelection | undefined, interactionMode?: ProviderInteractionMode, refresh = false, dispatch?: DispatchCheck): Promise<ResolvedModel> {
         const unavailable = () => new RuntimeError("Runtime:ModelUnavailable");
-        if (requested) {
-          instance = findEnabled(requested.instanceId);
-          if (!instance) throw unavailable();
-          const initial = await Effect.runPromise(initialSnapshot(instance));
-          const pending = initial.models.find(item => item.slug === requested.model)?.optionsPending;
-          const snapshot = refresh || (pending && requested.options?.length && readyForExecution(initial))
-            ? await checkForDispatch(instance, requested.model) : initial;
-          const model = snapshot.models.find(model => model.slug === requested.model);
-          if (!model || !readyForExecution(snapshot)) throw modelUnavailable(snapshot);
-          if (findInvalidModelOption(model, requested.options)) throw unavailable();
-          selection = normalizeModelSelection(requested, model);
-        } else {
-          const global = settings ? settings().defaultModelSelection : defaultModelSelection;
-          const configured = global && findEnabled(global.instanceId);
-          if (global && !configured) throw unavailable();
-          instance = configured ?? preferredDefaultDrivers.map(kind => instances.find(i => i.enabled && i.driverKind === kind)).find(i => i !== undefined)
+        const global = requested ?? (settings ? settings().defaultModelSelection : defaultModelSelection) ?? undefined;
+        const instance = global ? findEnabled(global.instanceId)
+          : preferredDefaultDrivers.map(kind => instances.find(i => i.enabled && i.driverKind === kind)).find(i => i !== undefined)
             ?? instances.find(i => i.enabled);
-          if (!instance) throw unavailable();
-          selection = await Effect.runPromise(selectionFor(instance, "execution"));
+        if (!instance || (dispatch && instance.adapter !== dispatch.adapter)) throw unavailable();
+
+        const force = refresh && requested !== undefined;
+        const strict = force || dispatch !== undefined;
+        const target = global?.model;
+        const probe = (model: string) => measureRuntime("model_refresh", () => instance.snapshot.checkForDispatch(model));
+        if (force) {
+          await measureRuntime("model_snapshot", () => Effect.runPromise(firstCheck(instance)));
+          const checked = await probe(requested.model);
+          if (!readyForExecution(checked)) throw modelUnavailable(checked);
         }
+
+        const observed = await measureRuntime("model_snapshot", async () => {
+          if (!force) await Effect.runPromise(firstCheck(instance));
+          const isCurrent = strict ? instance.snapshot.readAuthority() : undefined;
+          if (strict && !isCurrent) throw unavailable();
+          const snapshot = await Effect.runPromise(instance.snapshot.getSnapshot);
+          return { snapshot, isCurrent };
+        });
+        const { isCurrent } = observed;
+        let { snapshot } = observed;
+        if (!readyForExecution(snapshot)) throw modelUnavailable(snapshot);
+        if (!strict && global?.options?.length && snapshot.models.find(model => model.slug === target)?.optionsPending) {
+          snapshot = await probe(global.model);
+          if (!readyForExecution(snapshot)) throw modelUnavailable(snapshot);
+        }
+        const model = target === undefined ? snapshot.models.find(item => item.isDefault) ?? snapshot.models[0]
+          : snapshot.models.find(item => item.slug === target);
+        if (!model || findInvalidModelOption(model, global?.options)) throw modelUnavailable(snapshot);
+        const selection = normalizeModelSelection(global ?? { instanceId: instance.instanceId, model: model.slug }, model);
         const capabilities = await Effect.runPromise(instance.adapter.getCapabilities().pipe(Effect.mapError(unavailable)));
-        const snapshot = await Effect.runPromise(instance.snapshot.getSnapshot);
-        const model = snapshot.models.find(item => item.slug === selection.model);
-        // Another model's probe can omit this descriptor. Never use it to replace the
-        // options validated above; still veto removal, unavailable status or an explicit conflict.
-        if (!readyForExecution(snapshot) || !model ||
-            (!model.optionsPending && findInvalidModelOption(model, selection.options))) throw modelUnavailable(snapshot);
-        const supportedRuntimeModes = executableModes(snapshot, capabilities);
+        if (isCurrent) {
+          if (!isCurrent()) throw unavailable();
+        } else {
+          const latest = await Effect.runPromise(instance.snapshot.getSnapshot);
+          const current = latest.models.find(item => item.slug === selection.model);
+          // Another ACP target's probe may not include the options validated above.
+          if (!readyForExecution(latest) || !current ||
+              (!current.optionsPending && findInvalidModelOption(current, selection.options))) throw modelUnavailable(latest);
+          snapshot = latest;
+        }
         if (!supportsInteraction(capabilities, interactionMode)) throw new RuntimeError("Runtime:PolicyNotAllowed");
-        return { selection, supportedRuntimeModes };
+        return {
+          selection, supportedRuntimeModes: executableModes(snapshot, capabilities),
+          ...(dispatch && isCurrent && { authority: { capabilities, isCurrent } }),
+        };
       },
       async readHistory(binding: ThreadProviderBinding, threadId: ThreadId, signal?: AbortSignal, cwd?: string) {
         if (signal?.aborted) return null;
@@ -217,7 +254,7 @@ function registryView({ providerDrivers, cwd: defaultCwd, preferredDefaultDriver
         }
         const historyPolicy = { cwd: importCwd, runtimeMode: THREAD_RUNTIME_MODE, interactionMode: "default" } as const;
         const read = Effect.scoped(Effect.gen(function* () {
-          const selection = yield* selectionFor(instance, "history").pipe(Effect.timeout(instanceProbeTimeoutMs()));
+          const selection = yield* historySelection(instance).pipe(Effect.timeout(instanceProbeTimeoutMs()));
           return yield* instance.adapter.openSession({ selection, policy: historyPolicy }).pipe(
             Effect.flatMap(session => session.readThreadSnapshot(thread)),
             Effect.timeout("15 seconds"),
@@ -284,11 +321,21 @@ function liveRegistry(options: Options) {
       resolveAdapter: (id: ProviderInstanceId) => current.pipe(Effect.mapError(() => new RunExecutorError({
         code: "Runtime:ProviderNotFound", message: "Provider 配置不可用",
       })), Effect.flatMap(registry => registry.resolveAdapter(id))),
-      resolveModel: async (requested: ModelSelection | undefined, mode?: ProviderInteractionMode, refresh = false) => {
+      resolveModel: async (requested: ModelSelection | undefined, mode?: ProviderInteractionMode, refresh = false, dispatch?: DispatchCheck): Promise<ResolvedModel> => {
         const registry = await Effect.runPromise(current);
-        const resolved = await registry.resolveModel(requested, mode, refresh);
+        const resolved = await registry.resolveModel(requested, mode, refresh, dispatch);
         if (registry !== await Effect.runPromise(current)) throw new RuntimeError("Runtime:ModelUnavailable");
-        return resolved;
+        const authority = resolved.authority;
+        if (!authority) return resolved;
+        const id = resolved.selection.instanceId;
+        const config = active.get(id)?.config;
+        // The native send can yield after validation. Recheck the live target, not unrelated settings.
+        return { ...resolved, authority: { ...authority, isCurrent: () => {
+          if (!authority.isCurrent() || options.providersBlocked?.() || active.get(id)?.instance.adapter !== dispatch?.adapter) return false;
+          const settings = options.settings?.();
+          return (settings === previousSettings || isDeepStrictEqual(config,
+            registryEntries(settings?.providerInstances ?? {}, options.instanceEntries).find(([key]) => key === id)?.[1]));
+        } } };
       },
       async readHistory(binding: ThreadProviderBinding, threadId: ThreadId, signal?: AbortSignal, cwd?: string) {
         const registry = await Effect.runPromise(current, { signal });

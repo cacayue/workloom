@@ -5,7 +5,7 @@ import { settleSteeredFollowUps, markDelegationConsumed, publishDelegationEvent,
 import { DELEGATION_ACTIVE_STATUSES } from "../../shared/ports/delegations.ts";
 import { buildRunAdoptionAndReceipt, isAttemptConfirmed } from "./adoption-record.ts";
 import { projectRunContext, publishThreadState } from "./thread-read-store.ts";
-import { admitCheckout, createQueueStore, matchesResumeTarget, pauseUnknownSteer, pendingQueuedInput } from "./queue-store.ts";
+import { admitCheckout, createQueueStore, matchesResumeTarget, pauseForPreflight, pauseUnknownSteer, pendingQueuedInput } from "./queue-store.ts";
 import { ACTIVE_RUN_STATUSES, LOCAL_COMMAND_SCOPE, livePlanSchema, timelineItemKey, type ErrorInfo, type Run, type Attempt } from "@workloom/contracts";
 import { and, or, desc, eq, sql, inArray, isNull } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
@@ -84,11 +84,29 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       !child.cancelRequestedAt && !child.settledAt && child.cleanupState === "none" &&
       child.runtimeMode === run.firstContextJson.policy.runtimeMode;
   }
+  function admittedUserInput(tx: WriteTxDb, inputId: string) {
+    return !!tx.select({ id: threadInputs.id }).from(threadInputs)
+      .innerJoin(commandReceipts, eq(commandReceipts.inputId, threadInputs.id))
+      .innerJoin(threads, eq(threads.id, threadInputs.threadId))
+      .where(and(eq(threadInputs.id, inputId), eq(threadInputs.sourceKind, "user"),
+        eq(threadInputs.deliveryMode, "queue"), eq(threads.readOnly, false),
+        eq(commandReceipts.scope, LOCAL_COMMAND_SCOPE), isNull(commandReceipts.runId))).get();
+  }
   const settleActiveRuns = (at: string, continueQueue = false) => withWriteTx(db, db => {
     recoverPendingCancellations(db, at);
     const active = db.select().from(runs).where(inArray(runs.status, [...ACTIVE_RUN_STATUSES])).orderBy(runs.createdAt, runs.id).all();
     const interrupted: typeof active = [];
     for (const run of active) {
+      // A new admission can crash after claim but before the intent transaction.
+      // Restore only that provably undelivered claim; leave legacy recovery unchanged.
+      if (run.status === "queued" && admittedUserInput(db, run.inputId) &&
+          !db.select({ id: attempts.id }).from(attempts).where(eq(attempts.runId, run.id)).get()) {
+        const activeQueue = db.select({ state: threads.queueState }).from(threads).where(eq(threads.id, run.threadId)).get();
+        if (activeQueue?.state === "active") {
+          db.update(threadInputs).set({ status: "queued", targetRunId: null, updatedAt: at })
+            .where(and(eq(threadInputs.id, run.inputId), eq(threadInputs.status, "dispatched"))).run();
+        }
+      }
       if (!undelivered(db, run)) {
         interrupted.push(run);
         continue;
@@ -203,8 +221,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
             kind: "systemMarkerRecorded", marker: { markerKind: "steer_released", ...send },
           }, at);
         }
-        const currentBinding = normalizeThreadBinding(thread);
-        db.update(threadInputs).set({ lastPreflightErrorJson: null, expectedBindingJson: currentBinding, updatedAt: at })
+        db.update(threadInputs).set({ lastPreflightErrorJson: null, updatedAt: at })
           .where(eq(threadInputs.id, inputId)).run();
       } else {
         if (!latest || (latest.status !== "cancelled" && (original || latest.status !== "failed"))) {
@@ -496,6 +513,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
           { status: "failed", errorMessage: error.message, ...(error.code && { errorCode: error.code }), actualTargetJson: null, ...(built.adoption && { adoption: built.adoption }) }, at)) return;
       }
       updateRun(db, run, "failed", at, error, undefined, undefined, built);
+      if (!child && admittedUserInput(db, run.inputId)) pauseForPreflight(db, run.threadId, at);
       touch(run.threadId, at);
     }),
     recordIntent: ({ threadId, attempt, providerSessionId, correlationKey, continuity }) => withWriteTx(db, db => {
@@ -508,6 +526,17 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         db.select().from(attempts).where(eq(attempts.runId, run.id)).get()) return false;
       const child = db.select().from(delegations).where(eq(delegations.boundRunId, run.id)).get();
       if (thread.readOnly && !child) return false;
+      if (admittedUserInput(db, run.inputId)) {
+        const context = run.firstContextJson;
+        const binding = normalizeThreadBinding(thread);
+        const current = readWorkspaceBinding(db, binding);
+        if (!isDeepStrictEqual(binding, normalizeThreadBinding(context)) ||
+          (current.project && current.project.status !== "active") ||
+          (binding.projectId !== null && (!current.project ||
+            (binding.worktreeId !== null && current.slot?.projectId !== binding.projectId) ||
+            (current.slot?.checkoutPath ?? current.project.workspaceRoot) !== context.checkout?.root)) ||
+          (current.slot?.readonly && context.policy.runtimeMode !== "read-only")) return false;
+      }
       if (child && (child.childThreadId !== threadId || child.boundAttemptId || child.settledAt || child.cancelRequestedAt ||
         (child.status !== "starting" && child.status !== "recovering"))) return false;
       const binding = { instanceId: attempt.instanceId, providerThreadId: attempt.providerThreadId };
@@ -601,6 +630,9 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         updateRun(db, run, status, at, error, adoptedSkills, attempt, settledBuilt);
       }
       if (child && status !== "running") settleSteeredFollowUps(db, runId, at);
+      if (!child && (fact.kind === "notSent" || fact.kind === "rejected" ||
+        (fact.kind === "possiblyDelivered" && row.providerTurnId === null)) && admittedUserInput(db, run.inputId))
+        pauseForPreflight(db, run.threadId, at);
       touch(run.threadId, at);
     }, { source: "runtime", stage: fact.kind === "identified" ? "record_identity_tx" : "record_settlement_tx" }),
     enqueueRestart: (source, prompt, cutoff, limit, enabled) => withWriteTx(db, db => {

@@ -5,12 +5,12 @@ import type { GitVerificationScope } from "../shared/ports/git-ref-verification.
 import { BackgroundJobs } from "../process/background-jobs.ts";
 import { JobPreviews } from "./job-previews.ts";
 import type { JobControl } from "@workloom/contracts";
-import { type MeasurementRecorder, begin } from "../shared/measurement-context.ts";
+import { type MeasurementRecorder, begin, measureLaunchPhase, measureRuntime } from "../shared/measurement-context.ts";
 import { rejectCommand, rejectionCode } from "./send-measurement.ts";
 import { measureRun } from "./run-measurement.ts";
 import { formatHostContextBlock } from "../shared/host-context-blocks.ts";
 import { buildContinuityPlan } from "./context-continuity.ts";
-import { createExecutionPresetsService, ExecutionPresetError, PRESET_RUNTIME_RESELECTION_REQUIRED } from "./execution-presets.ts";
+import { createExecutionPresetsService, ExecutionPresetError } from "./execution-presets.ts";
 import { readBoardSource } from "./board-source.ts";
 import { BoardError } from "../shared/ports/working-board.ts";
 import { rewind } from "./rewind.ts";
@@ -28,7 +28,7 @@ import { acceptsBinding } from "../shared/native-bindings.ts";
 import { randomUUID, createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
 import type { HostInstructionBlock } from "@workloom/provider-core";
-import type { BoardBlock, BoardSourceQuery, ConfirmGitRefVerification, ConversationInsightsQuery, ExecutionMentionMarkerEntry, ExecutionMentionRef, FirstExecutionContext, ProposalResponseBody, ProposalResponseRecord, ProviderDriverKind, QueueAction, RequestedPolicy, ResolveTargetBody, RespondRuntimeRequestBody, ResumeTarget, RunId, RuntimeMode, SendCommandInput, ServerSettings, SetThreadBindingBody, ThreadId, ThreadSnapshot } from "@workloom/contracts";
+import type { BoardBlock, BoardSourceQuery, ConfirmGitRefVerification, ConversationInsightsQuery, ExecutionMentionMarkerEntry, ExecutionMentionRef, FirstExecutionContext, ModelSelection, ProposalResponseBody, ProposalResponseRecord, ProviderDriverKind, QueueAction, RequestedPolicy, ResolveTargetBody, RespondRuntimeRequestBody, ResumeTarget, RunId, RuntimeMode, SendCommandInput, ServerSettings, SetThreadBindingBody, ThreadId, ThreadSnapshot } from "@workloom/contracts";
 import { storeOperation } from "./retry-store.ts";
 import { AttachmentStore } from "./attachment-store.ts";
 import { runtimePaths } from "../shared/runtime-paths.ts";
@@ -42,6 +42,9 @@ import {
   extractExecutionRefsFromFragments,
   extractThreadRefsFromFragments,
   isRuntimeModeAbove,
+  getProviderSnapshotUnavailableReason,
+  normalizeModelSelection,
+  toExecutionMentionRef,
 } from "@workloom/contracts";
 import { LiveStreamHub } from "./live-stream-hub.ts";
 import { RuntimeError } from "../shared/runtime-errors.ts";
@@ -50,7 +53,7 @@ import type { ResolvedExecutionMetadata } from "../shared/ports/runtime-stores.t
 import { type WorkspaceBinding, RuntimeStores } from "../shared/ports/runtime-stores.ts";
 import { Cause, Context, Layer, Effect, Queue, Semaphore } from "effect";
 import { relative, resolve } from "node:path";
-import { isInsideRoot, verifyDriverSkills, verifyWorkspaceFiles } from "./workspace-skills-refs.ts";
+import { buildRequestedRefs, buildRequestedSkills, isInsideRoot, verifyDriverSkills, verifyWorkspaceFiles, verifyWorkspaceRefs } from "./workspace-skills-refs.ts";
 import { createHistoryImporter } from "./history-import.ts";
 import { createThreadTitles } from "./thread-title.ts";
 import { ProviderRegistry } from "../providers/provider-registry.ts";
@@ -58,8 +61,9 @@ import type { ProviderProcessMonitor } from "../process/provider-process-registr
 import { makeRunExecutor, type RunExecutorShape } from "./run-executor.ts";
 import { createLaunchThreadUseCase } from "./launch-thread.ts";
 import { createSendMessageUseCase } from "./send-message.ts";
-import { resolveExecutionPolicy } from "./policy-resolver.ts";
-import { createTargetResolver } from "./target-resolution.ts";
+import { resolveExecutionPolicy, runtimeModeOverride } from "./policy-resolver.ts";
+import { findInvalidModelOption } from "../providers/snapshot-policy.ts";
+import { mergeSelectionInputs } from "./provider-availability.ts";
 import { createWorkspace } from "./workspace.ts";
 import { createThreadRead, linkedThread, projectBranchLinks } from "./thread-read.ts";
 
@@ -315,7 +319,11 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     const idle = yield* Queue.unbounded<ThreadId>();
     const executor = yield* Effect.acquireRelease(
       Effect.sync(() => makeRunExecutor({
-        store, observeInsight: insights.observe, ...(mountSelector && { mountSelector }), delegations, now, resolveAdapter, resolveModel, liveHub,
+        store: { ...store, recordIntent(input) {
+          if (!delegations.managedChild(input.threadId) &&
+            authorizeThreadAccess.isCurrent?.(LOCAL_COMMAND_SCOPE, input.threadId) === false) return false;
+          return store.recordIntent(input);
+        } }, observeInsight: insights.observe, ...(mountSelector && { mountSelector }), delegations, now, resolveAdapter, resolveModel, liveHub,
         ...(measurement && { measurement }),
         onPendingRequestsChanged: id => {
           const parent = delegations.managedChild(id)?.parentThreadId;
@@ -449,11 +457,11 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       if (!accepting) throw new Error("Runtime host is closed");
     };
     const composerTarget = checkComposerTarget(workspaceStore, workspace.prepare, readStore, authorizeThreadAccess, targetResolutionDeps);
-    const mainTargetResolver = createTargetResolver(targetResolutionDeps);
     async function validateExecutionMentions(
       mentions: readonly ExecutionMentionRef[] | undefined,
       projectId: string | null,
       parentThreadId?: string,
+      admission = false,
     ): Promise<ExecutionMentionMarkerEntry[]> {
       if (!mentions?.length) return [];
       const seen = new Set<string>();
@@ -469,12 +477,12 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           const key = `crew:${ref.crewId}`;
           if (seen.has(key)) continue;
           seen.add(key);
-          const crew = await presets.getCrew(ref.crewId, projectId);
+          const crew = presets.crewForMention(ref.crewId, projectId);
           const expected = ref.expectedPresetIds;
           if (expected && (expected.length !== crew.presetIds.length || expected.some((id, i) => id !== crew.presetIds[i]))) {
             throw new ExecutionPresetError("conflict", "Crew:InvalidMembers", `Crew“${crew.name}”的成员已变化，请重新选择后发送。`);
           }
-          if (crew.members.some(member => member.status === "missing" || member.preset.unavailableReason === PRESET_RUNTIME_RESELECTION_REQUIRED)) {
+          if (crew.missingMembers) {
             throw new ExecutionPresetError("conflict", "Crew:InvalidMembers", `Crew“${crew.name}”包含已失效的预设引用，请先修复或改选有效预设。`);
           }
           resolved.push({ kind: "crew", crewId: crew.id, label: crew.name, presetIds: [...crew.presetIds] });
@@ -503,9 +511,9 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           const key = `target:${executionTargetKey(ref.target)}`;
           if (seen.has(key)) continue;
           seen.add(key);
-          const { selection: resolvedTarget } = await resolveModel(ref.target);
-          const snapshots = await Effect.runPromise(listSnapshots);
-          const providerName = snapshots.find(item => item.instanceId === resolvedTarget.instanceId)?.displayName ?? resolvedTarget.instanceId;
+          const resolvedTarget = admission ? await selectForAdmission(ref.target) : (await resolveModel(ref.target)).selection;
+          const snapshots = cachedSnapshots && await Effect.runPromise(cachedSnapshots);
+          const providerName = snapshots?.find(item => item.instanceId === resolvedTarget.instanceId)?.displayName ?? resolvedTarget.instanceId;
           resolved.push({ kind: "target", target: ref.target, label: `${providerName} / ${resolvedTarget.model}` });
         }
       }
@@ -524,118 +532,122 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       if (issues.length) throw new ExecutionPresetError("conflict", "Runtime:TargetBlocked",
         issues.map(issue => issue.message).join("; "));
     }
-    async function prepare(command: SendCommandInput & { readonly mainPresetId?: string }, checkedBinding: WorkspaceBinding, phase: "launch" | "send" | "queue" = "send", isolated = false) {
-      const isLaunch = phase === "launch";
+    async function selectForAdmission(requested: ModelSelection | undefined, policy?: RequestedPolicy): Promise<ModelSelection> {
+      // Only the registry owns implicit driver/model selection. On cold start with no
+      // configured default, it may need the initial snapshot to pin a concrete target.
+      if (!requested) return (await resolveModel(undefined, policy?.interactionMode)).selection;
+      const configured = settings?.().providerInstances?.[requested.instanceId];
+      if (configured?.enabled === false) throw new RuntimeError("Runtime:ModelUnavailable");
+      if (new Set(requested.options?.map(option => option.id)).size !== (requested.options?.length ?? 0))
+        throw new RuntimeError("Runtime:ModelUnavailable");
+      const snapshots = cachedSnapshots && await Effect.runPromise(cachedSnapshots);
+      const snapshot = snapshots?.find(item => item.instanceId === requested.instanceId);
+      if (snapshots && !snapshot) throw new RuntimeError("Runtime:ModelUnavailable");
+      if (!snapshot) return requested;
+      if (!snapshot.enabled || snapshot.auth.status === "unauthenticated")
+        throw new RuntimeError("Runtime:ModelUnavailable", undefined,
+          snapshot.auth.status === "unauthenticated" ? { reason: "unauthenticated" } : undefined);
+      // An unchecked snapshot is not an execution grant or proof that a model is missing.
+      if (snapshot.status === "warning" && snapshot.auth.status === "unknown" && !snapshot.installed)
+        return requested;
+      const model = snapshot.models.find(item => item.slug === requested.model);
+      if (getProviderSnapshotUnavailableReason(snapshot) || !model ||
+          (!model.optionsPending && findInvalidModelOption(model, requested.options)))
+        throw new RuntimeError("Runtime:ModelUnavailable");
+      if (policy?.runtimeMode && snapshot.supportedRuntimeModes && !snapshot.supportedRuntimeModes.includes(policy.runtimeMode))
+        throw new RuntimeError("Runtime:PolicyNotAllowed");
+      return model.optionsPending ? requested : normalizeModelSelection(requested, model);
+    }
+    function validateMentionIntent(command: SendCommandInput) {
       // Receipt lookup precedes prepare: an unpinned legacy retry can only replay an accepted command.
       if (command.intent === "retry" && command.executionMentions?.some(ref => ref.kind === "crew" && !ref.expectedPresetIds?.length)) {
         throw new ExecutionPresetError("conflict", "Crew:InvalidMembers", "无法确认原 Crew 成员，请重新选择后发送。");
       }
-      if (command.references?.length) await authorizeReferences(command, authorizeThreadAccess);
-      const managed = delegations.managedChild(command.threadId);
-      if (command.mainPresetId && (!isLaunch || managed)) throw new RuntimeError("Runtime:PolicyNotAllowed");
-      const mainPresetRecord = command.mainPresetId
-        ? presets.getExecutablePreset(command.mainPresetId, checkedBinding.binding.projectId)
-        : undefined;
-      const { binding } = checkedBinding;
-      let selection: FirstExecutionContext["selection"];
-      let policy: Omit<FirstExecutionContext["policy"], "cwd">;
-      let checkout: Awaited<ReturnType<typeof workspace.prepare>>;
-      let cwd: string;
-      async function prepareWorkspace(mode: RuntimeMode) {
-        const checkout = await workspace.prepare(checkedBinding, mode);
-        const cwd = binding.projectId === null ? await resolveScratchDirectory(mode) : checkout?.root;
-        if (!cwd) throw new RuntimeError("Runtime:WorktreeUnavailable");
-        return { checkout, cwd };
+    }
+    function checkCurrentCommandAccess(command: Pick<SendCommandInput, "scope" | "threadId" | "references">) {
+      if (authorizeThreadAccess.isCurrent && [command.threadId, ...(command.references?.map(ref => ref.threadId) ?? [])]
+        .some(id => !authorizeThreadAccess.isCurrent!(command.scope, id))) throw new RuntimeError("Thread:NotFound");
+    }
+    async function prepareAdmission(
+      command: SendCommandInput & { readonly mainPresetId?: string },
+      checkedBinding: WorkspaceBinding,
+      launch = false,
+      isolated = false,
+    ) {
+      validateMentionIntent(command);
+      await authorizeReferences(command, authorizeThreadAccess);
+      const { binding, project, slot } = checkedBinding;
+      const preset = command.mainPresetId ? presets.getExecutablePreset(command.mainPresetId, binding.projectId) : undefined;
+      const runtimeMode = command.policy?.runtimeMode ?? preset?.runtimeMode ?? THREAD_RUNTIME_MODE;
+      if (slot?.readonly && runtimeMode !== "read-only") throw new RuntimeError("Runtime:PolicyNotAllowed");
+      if (isRuntimeModeAbove(runtimeMode, preset?.runtimeMode ?? undefined)) throw new RuntimeError("Runtime:PolicyNotAllowed");
+      const policy = { runtimeMode, interactionMode: command.policy?.interactionMode ?? "default" } as const;
+      const merged = preset ? mergeSelectionInputs(command.selection && { selection: command.selection }, preset, preset.selection) : undefined;
+      if (merged?.duplicateOptionIds.length) throw new RuntimeError("Runtime:ModelUnavailable");
+      const candidate = merged?.selection;
+      const requested = candidate?.model ? { ...candidate, model: candidate.model } : command.selection;
+      const selection = await measureRuntime("resolve_model", () => selectForAdmission(requested ?? command.selection ??
+        (binding.projectId ? settings?.().projectOverrides?.[binding.projectId]?.defaultModelSelection : undefined) ??
+        settings?.().defaultModelSelection ?? undefined, policy));
+      const modeOverride = runtimeModeOverride(selection.options);
+      if (modeOverride) throw new RuntimeError("Runtime:PolicyNotAllowed", undefined,
+        { reason: `Model option '${modeOverride.id}' cannot override runtime permissions` });
+      const checkout = await measureRuntime("prepare_workspace", () => workspace.prepare(checkedBinding, runtimeMode));
+      if (preset?.refs?.length) {
+        const cwd = checkout?.root ?? await resolveScratchDirectory(runtimeMode);
+        const checked = await verifyWorkspaceRefs(cwd, buildRequestedRefs(undefined, preset.refs));
+        if (checked.issues.length) throw new ExecutionPresetError("conflict", "Runtime:TargetBlocked",
+          checked.issues.map(issue => issue.message).join("; "));
       }
-      let mainPreset: ResolvedExecutionMetadata["mainPreset"];
-
-      if (mainPresetRecord) {
-        const preset = mainPresetRecord;
-        const spec = await mainTargetResolver.resolveExecutionSpec({
-          presetId: preset.id,
-          preset: {
-            id: preset.id,
-            name: preset.name,
-            updatedAt: preset.updatedAt,
-            ...(preset.runtimeMode !== undefined && { runtimeMode: preset.runtimeMode }),
-            selection: preset.selection,
-            ...(preset.skills && { skills: preset.skills }),
-            ...(preset.refs && { refs: preset.refs }),
-            ...(preset.prompt && { prompt: preset.prompt }),
-          },
-          explicit: {
-            ...(command.selection && { selection: command.selection }),
-            ...(command.policy?.runtimeMode && { runtimeMode: command.policy.runtimeMode }),
-            ...(command.policy?.interactionMode && { interactionMode: command.policy.interactionMode }),
-          },
-          inherited: {
-            selection: preset.selection,
-            runtimeMode: command.policy?.runtimeMode ?? THREAD_RUNTIME_MODE,
-            interactionMode: command.policy?.interactionMode ?? "default",
-          },
-          callerKind: "user_mention",
-        }, {
-          mode: "thread",
-          projectId: binding.projectId,
-          slotReadonly: checkedBinding.slot?.readonly === true,
-        });
-        if (spec.status === "blocked" || !spec.resolvedSelection || !spec.resolvedPolicy) {
-          throw new ExecutionPresetError(
-            "conflict",
-            "Runtime:TargetBlocked",
-            spec.issues.map(issue => issue.message).join("; ") || "主线程预设在当前工作区不可用。",
-          );
-        }
-        ({ checkout, cwd } = await prepareWorkspace(spec.resolvedPolicy.runtimeMode));
-        const verified = await mainTargetResolver.verifyWorkspaceContext(spec, cwd);
-        if (verified.status === "blocked" || !verified.resolvedSelection || !verified.resolvedPolicy) {
-          throw new ExecutionPresetError(
-            "conflict",
-            "Runtime:TargetBlocked",
-            verified.issues.map(issue => issue.message).join("; ") || "主线程预设在当前工作区不可用。",
-          );
-        }
-        selection = verified.resolvedSelection;
-        const { cwd: verifiedCwd, ...resolvedPolicy } = verified.resolvedPolicy;
-        policy = resolvedPolicy;
-        cwd = verifiedCwd;
-        mainPreset = {
-          preset: verified.presetSource ?? { presetId: preset.id, presetName: preset.name, presetUpdatedAt: preset.updatedAt,
-            ...(preset.runtimeMode !== undefined && { runtimeMode: preset.runtimeMode }) },
-          ...(preset.skills?.length && { skills: preset.skills }),
-          ...(preset.refs?.length && { refs: preset.refs }),
-          ...(preset.prompt && { prompt: preset.prompt }),
-        };
-      } else {
-        const resolvedModel = await resolveModel(
-          command.selection ?? (binding.projectId ? settings?.().projectOverrides?.[binding.projectId]?.defaultModelSelection : null) ?? undefined,
-          command.policy?.interactionMode,
-        );
-        selection = resolvedModel.selection;
-        policy = resolveExecutionPolicy({
-          requestedMode: command.policy?.runtimeMode, requestedInteraction: command.policy?.interactionMode,
-          ...(managed && { hostCeiling: command.policy?.runtimeMode ?? managed.context.policy.runtimeMode }),
-          supportedModes: resolvedModel.supportedRuntimeModes, selectedOptions: selection.options, slotReadonly: checkedBinding.slot?.readonly === true,
-        });
-        ({ checkout, cwd } = await prepareWorkspace(policy.runtimeMode));
+      const sourceRoot = isolated ? project?.workspaceRoot : undefined;
+      const files = isolated ? command.promptFragments?.flatMap(fragment => fragment.kind === "file" ? [fragment.path] : []) : undefined;
+      if (files?.length && checkout) {
+        const checked = await verifyWorkspaceFiles(checkout.root, files);
+        const invalid = checked.results.find(item => !item.ok);
+        if (invalid) throw new ExecutionPresetError("conflict", "Runtime:TargetBlocked",
+          `隔离工作树无法读取 @${invalid.file}，请确认文件已提交到起点分支，或改用已有目录。`);
       }
-
-      if (isolated) {
-        const files = command.promptFragments?.flatMap(fragment => fragment.kind === "file" ? [fragment.path] : []);
-        if (files?.length) {
-          const checked = await verifyWorkspaceFiles(cwd, files);
-          const invalid = checked.results.find(item => !item.ok);
-          if (invalid) throw new ExecutionPresetError("conflict", "Runtime:TargetBlocked",
-            `隔离工作树无法读取 @${invalid.file}，请确认文件已提交到起点分支，或改用已有目录。`);
-        }
-      }
-      const sourceRoot = isolated ? checkedBinding.project?.workspaceRoot : undefined;
       const promptFragments = command.promptFragments?.map(fragment => {
-        if (fragment.kind !== "skill" || !fragment.path || !sourceRoot || !isInsideRoot(sourceRoot, fragment.path)) return fragment;
-        return { ...fragment, path: resolve(cwd, relative(sourceRoot, fragment.path)) };
+        if (fragment.kind !== "skill" || !fragment.path || !sourceRoot || !checkout || !isInsideRoot(sourceRoot, fragment.path)) return fragment;
+        return { ...fragment, path: resolve(checkout.root, relative(sourceRoot, fragment.path)) };
       });
-      await verifySelection(promptFragments, cwd, selection.instanceId);
-      if (phase !== "queue") {
+      const executionMentions = await validateExecutionMentions(command.executionMentions, binding.projectId,
+        launch ? undefined : command.threadId, true);
+      const mainPreset: ResolvedExecutionMetadata["mainPreset"] = preset && {
+        preset: { presetId: preset.id, presetName: preset.name, presetUpdatedAt: preset.updatedAt,
+          ...(preset.runtimeMode !== undefined && { runtimeMode: preset.runtimeMode }) },
+        ...(preset.skills?.length && { skills: preset.skills }),
+        ...(preset.refs?.length && { refs: preset.refs }),
+        ...(preset.prompt && { prompt: preset.prompt }),
+      };
+      return {
+        checkedBinding, selection, policy,
+        ...(isolated && promptFragments && { promptFragments }),
+        resolvedExecution: { executionMentions, ...(mainPreset && { mainPreset }) },
+      };
+    }
+    async function prepare(command: SendCommandInput, checkedBinding: WorkspaceBinding, phase: "send" | "queue" | "admitted" = "send", presetMode?: RuntimeMode) {
+      validateMentionIntent(command);
+      await authorizeReferences(command, authorizeThreadAccess);
+      const managed = delegations.managedChild(command.threadId);
+      const { binding } = checkedBinding;
+      const resolvedModel = await measureRuntime("resolve_model", () => resolveModel(
+        command.selection ?? (binding.projectId ? settings?.().projectOverrides?.[binding.projectId]?.defaultModelSelection : null) ?? undefined,
+        command.policy?.interactionMode,
+        phase === "admitted",
+      ));
+      const selection = resolvedModel.selection;
+      const policy = resolveExecutionPolicy({
+        requestedMode: command.policy?.runtimeMode, requestedInteraction: command.policy?.interactionMode,
+        ...(managed ? { hostCeiling: command.policy?.runtimeMode ?? managed.context.policy.runtimeMode } : presetMode && { hostCeiling: presetMode }),
+        supportedModes: resolvedModel.supportedRuntimeModes, selectedOptions: selection.options, slotReadonly: checkedBinding.slot?.readonly === true,
+      });
+      const checkout = await measureRuntime("prepare_workspace", () => workspace.prepare(checkedBinding, policy.runtimeMode));
+      const cwd = binding.projectId === null ? await resolveScratchDirectory(policy.runtimeMode) : checkout?.root;
+      if (!cwd) throw new RuntimeError("Runtime:WorktreeUnavailable");
+
+      await verifySelection(command.promptFragments, cwd, selection.instanceId);
+      if (phase === "send") {
         const adapter = await Effect.runPromise(resolveAdapter(selection.instanceId));
         if (adapter.checkAuthentication) {
           const authenticated = await Effect.runPromise(adapter.checkAuthentication().pipe(
@@ -644,27 +656,27 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           if (!authenticated) throw new RuntimeError("Runtime:ModelUnavailable", undefined, { reason: "unauthenticated" });
         }
       }
-      const resolvedMentions = await validateExecutionMentions(
-        command.executionMentions,
-        binding.projectId,
-        isLaunch ? undefined : command.threadId,
-      );
-      const resolvedExecution: ResolvedExecutionMetadata | undefined =
-        resolvedMentions.length > 0 || mainPreset
-          ? {
-            ...(resolvedMentions.length > 0 && { executionMentions: resolvedMentions }),
-            ...(mainPreset && { mainPreset }),
-          }
-          : undefined;
+      const executionMentions = await validateExecutionMentions(command.executionMentions, binding.projectId, command.threadId);
       const firstContext: FirstExecutionContext = binding.projectId === null
         ? { ...binding, selection, checkout: null, policy: { ...policy, cwd } }
         : { ...binding, selection, checkout: checkout!, policy: { ...policy, cwd } };
       return {
-        checkedBinding,
-        ...(isolated && promptFragments && { promptFragments }),
-        firstContext,
-        ...(resolvedExecution && { resolvedExecution }),
+        checkedBinding, firstContext,
+        ...(executionMentions.length && { resolvedExecution: { executionMentions } }),
       };
+    }
+    async function verifyQueuedPreset(head: NonNullable<ReturnType<typeof store.nextInput>>, { policy: { cwd }, selection }: FirstExecutionContext) {
+      if (!head.mainPreset) return;
+      const { skills, refs, prompt } = head.mainPreset;
+      const requested = buildRequestedSkills(undefined, skills, [prompt]);
+      const refCheck = await verifyWorkspaceRefs(cwd, buildRequestedRefs(undefined, refs));
+      const issues = [...refCheck.issues];
+      if (requested.length) {
+        const { instance, snapshot } = await composer(selection.instanceId);
+        const checked = await verifyDriverSkills({ canonicalCwd: cwd, mode: "thread", requested, instance, snapshot, instanceId: selection.instanceId });
+        issues.push(...checked.issues);
+      }
+      if (issues.length) throw new ExecutionPresetError("conflict", "Runtime:TargetBlocked", issues.map(issue => issue.message).join("; "));
     }
     async function deliverSteer(id: string, runId: string, prompt: string, signal?: AbortSignal, refs?: SendCommandInput["attachments"], fragments?: SendCommandInput["promptFragments"]) {
       try { await executor.steer(runId, prompt, signal, resolveRefs(refs), selectedSkills(fragments)); }
@@ -678,38 +690,49 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     type PreparedSend = Awaited<ReturnType<typeof prepare>> & {
       followUp?: NonNullable<Parameters<typeof commands.accept>[0]["followUp"]>;
     };
+    const canAutoSteer = (command: SendCommandInput) =>
+      !command.executionMentions?.length && command.collaborationEnabled === undefined &&
+      !command.references?.length && !command.promptFragments?.some(fragment => fragment.kind === "citation") && canSteerPrompt(command.prompt, command.deliveryMode);
     const makeSend = (
       prepareManaged?: (command: SendCommandInput) => Promise<PreparedSend>,
       recheck?: (input: Parameters<typeof commands.accept>[0]) => void,
     ) => createSendMessageUseCase({ claim: attachments.claim.bind(attachments), hasPendingRequests: id => executor.listPendingRequests(id).length > 0, now, authorizeThreadAccess,
       deliverSteer,
+      retryAccepted: (threadId, inputId) => { retryInputs.set(threadId, inputId); },
       prepare: async command => {
         const end = begin({ source: "runtime", stage: "prepare" }, { threadId: command.threadId, commandId: command.commandId, operation: "send" });
         try {
-          return prepareManaged ? await prepareManaged(command) : await prepare(command, workspaceStore.readBinding(command.threadId, "send"));
+          if (prepareManaged) return await prepareManaged(command);
+          const binding = workspaceStore.readBinding(command.threadId, "send");
+          if (command.deliveryMode === "steer") return await prepare(command, binding);
+          const admitted = await prepareAdmission(command, binding);
+          if (canAutoSteer(command) && executor.steerTarget(command.threadId, admitted.selection, command.expectedRunId))
+            return await prepare({ ...command, selection: admitted.selection }, binding);
+          return admitted;
         } finally { end(); }
       }, store: {
       lookup: key => { requireOpen(); return commands.lookup(key); },
       accept: input => {
         requireOpen();
         const { command } = input;
-        const target = !command.executionMentions?.length && command.collaborationEnabled === undefined && !command.references?.length && canSteerPrompt(command.prompt, command.deliveryMode)
+        checkCurrentCommandAccess(command);
+        const target = "firstContext" in input && canAutoSteer(command)
           ? executor.steerTarget(command.threadId, input.firstContext.selection, command.expectedRunId) : undefined;
         recheck?.(input);
-        return commands.accept({ ...input, ...(target && { steerRunId: target }) });
+        return commands.accept({ ...input, ...(target && { steerRunId: target }), ...(!prepareManaged && { deferRun: true }) });
       },
     } });
     const titles = createThreadTitles(commands, composer, now);
     yield* Effect.addFinalizer(() => Effect.sync(titles.close));
-    const launch = createLaunchThreadUseCase({ isolate: workspace.isolate, claim: attachments.claim.bind(attachments), now, authorizeThreadAccess, prepare: async (command, isolated) => {
-      const end = begin({ source: "runtime", stage: "prepare" }, { threadId: command.threadId, commandId: command.commandId, operation: "launch" });
-      try { return await prepare(command, workspaceStore.resolveBinding(command.binding), "launch", isolated); }
-      finally { end(); }
+    const launch = createLaunchThreadUseCase({ isolate: (projectId, base) => workspace.isolate(projectId, base, { forLaunch: true }), claim: attachments.claim.bind(attachments), now, authorizeThreadAccess, prepare: async (command, isolated) => {
+      return measureLaunchPhase("prepare", { threadId: command.threadId, commandId: command.commandId, operation: "launch" },
+        () => prepareAdmission(command, workspaceStore.resolveBinding(command.binding), true, isolated));
     }, store: {
       replayLaunch: (key, fingerprint) => { requireOpen(); return commands.replayLaunch(key, fingerprint); },
       acceptLaunch: input => {
         requireOpen();
-        return titles.acceptLaunch(input);
+        checkCurrentCommandAccess(input.command);
+        return commands.acceptLaunch(input);
       },
     } });
     const send = makeSend();
@@ -725,6 +748,9 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     type InstanceId = FirstExecutionContext["selection"]["instanceId"];
     const withoutMount = new Map<InstanceId, boolean>();
     const skipThreads = new Set<ThreadId>();
+    const preflighting = new Set<ThreadId>();
+    const launching = new Map<ThreadId, number>();
+    const retryInputs = new Map<ThreadId, string>();
     const checkDriver = (id: InstanceId) => Effect.gen(function* () {
       if (mountsReady || withoutMount.has(id)) return;
       const bypass = yield* resolveAdapter(id).pipe(
@@ -742,47 +768,65 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         if (!mountsReady && !withoutMount.has(id)) unknown.add(id);
         return canClaim(context);
       } })));
-      if (ready) return { claim: ready, recheck: true };
-      if (unknown.size) {
-        for (const id of unknown) yield* checkDriver(id);
-        return { claim: null, recheck: false };
-      }
-      const head = yield* storeOperation(() => store.nextInput(skipThreads));
-      if (!head) return null;
-      const claim = yield* measureRun(measurement, "preflight", { threadId: head.threadId, inputId: head.id },
-        checkoutGate.withPermit(Effect.gen(function* () {
+      if (!ready) for (const id of unknown) yield* checkDriver(id);
+      return { ready, checkedMount: !ready && unknown.size > 0 };
+    });
+    type QueueHead = NonNullable<ReturnType<typeof store.nextInput>>;
+    function preflight(head: QueueHead, retryOnly: boolean) {
+      const { threadId, id: inputId } = head;
+      return measureRun(measurement, "preflight", { threadId, inputId }, Effect.gen(function* () {
+        const command = { scope: LOCAL_COMMAND_SCOPE, commandId: inputId, threadId, prompt: head.prompt,
+          ...(head.promptFragments && { promptFragments: head.promptFragments }),
+          ...(head.executionMentions && { executionMentions: head.executionMentions.map(entry => entry.kind === "crew"
+            ? { kind: "crew" as const, crewId: entry.crewId, ...(entry.presetIds && { expectedPresetIds: entry.presetIds }) }
+            : toExecutionMentionRef(entry)) }),
+        };
+        const ordinary = head.sourceKind === "user" && !delegations.managedChild(threadId);
         const prepared = yield* Effect.exit(Effect.gen(function* () {
-          if (head.sourceKind === "user" && !head.selection) {
+          if (head.sourceKind === "user" && !head.selection)
             return yield* Effect.fail(new RuntimeError("Runtime:ModelUnavailable"));
-          }
-          const binding = yield* storeOperation(() => workspaceStore.readBinding(head.threadId));
-          // Keep user-queued inputs pinned to their requested target, while letting delegation callbacks
-          // wake the thread's current effective executor and sync latest permissions without widening stricter bounds.
+          if (ordinary) yield* Effect.promise(() => authorizeLocalRead(threadId));
+          const binding = yield* storeOperation(() => workspaceStore.readBinding(threadId));
+          // Delegation callbacks intentionally follow the current target. User inputs stay pinned.
           const effective = head.sourceKind === "delegation_result"
-            ? resolveEffectiveThreadContext(head.threadId, head.selection ?? undefined, head.policy ?? undefined)
+            ? resolveEffectiveThreadContext(threadId, head.selection ?? undefined, head.policy ?? undefined)
             : { selection: head.selection ?? undefined, policy: head.policy ?? undefined };
-          const preflight = yield* Effect.promise(() => prepare({ scope: LOCAL_COMMAND_SCOPE, commandId: head.id, threadId: head.threadId, prompt: head.prompt,
-            ...(head.promptFragments && { promptFragments: head.promptFragments }),
-            ...(effective.selection && { selection: effective.selection }), ...(effective.policy && { policy: effective.policy }) }, binding, "queue"));
-          return preflight;
+          return yield* Effect.promise(async () => {
+            const target = await prepare({ ...command,
+              ...(effective.selection && { selection: effective.selection }),
+              ...(effective.policy && { policy: effective.policy }),
+            }, binding, ordinary ? "admitted" : "queue", head.mainPreset?.preset.runtimeMode ?? undefined);
+            await verifyQueuedPreset(head, target.firstContext);
+            if (ordinary) {
+              await authorizeThreadAccess(command.scope, threadId);
+            }
+            return target;
+          });
         }));
-        if (prepared._tag === "Failure" && Cause.hasInterruptsOnly(prepared.cause)) return yield* Effect.failCause(prepared.cause);
+        if (prepared._tag === "Failure" && Cause.hasInterruptsOnly(prepared.cause))
+          return yield* Effect.failCause(prepared.cause);
         if (prepared._tag === "Success" && !mountsReady) {
           const context = prepared.value.firstContext;
           yield* checkDriver(context.selection.instanceId);
           if (!canClaim(context)) {
-            skipThreads.add(head.threadId);
+            skipThreads.add(threadId);
             return null;
           }
         }
-        const cause = prepared._tag === "Failure" ? Cause.squash(prepared.cause) : null;
-        return yield* storeOperation(() => store.finishPreflight(head, prepared._tag === "Success"
-          ? { firstContext: prepared.value.firstContext, binding: prepared.value.checkedBinding }
-          : { error: { message: cause instanceof Error ? cause.message : String(cause), ...(cause instanceof RuntimeError && { code: cause.code }) } },
-          now(), executor.listPendingRequests(head.threadId).length > 0, { isWriterBlockedForCwd, skipThreads }));
-      })));
-      return { claim, recheck: false };
-    });
+        if (retryOnly && retryInputs.get(threadId) === inputId) retryInputs.delete(threadId);
+        return yield* checkoutGate.withPermit(storeOperation(() => {
+          const error = prepared._tag === "Failure" ? Cause.squash(prepared.cause) : undefined;
+          const result = prepared._tag === "Success" ? {
+            firstContext: prepared.value.firstContext, binding: prepared.value.checkedBinding,
+          } : { error: { message: error instanceof Error ? error.message : String(error), code: rejectionCode(error) } };
+          try { if (ordinary) checkCurrentCommandAccess(command); }
+          catch { return store.finishPreflight(head, { error: { code: "Thread:NotFound", message: "线程访问权限已撤销。" } },
+            now(), false, { retryOnly }); }
+          return store.finishPreflight(head, result, now(), executor.listPendingRequests(threadId).length > 0,
+            { isWriterBlockedForCwd, retryOnly });
+        }));
+      }));
+    }
     type Claim = NonNullable<ReturnType<typeof store.claimNext>>;
     function dispatch(claim: Claim, recheck: boolean) {
       const context = claim.firstContext;
@@ -795,6 +839,8 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
             throw new RuntimeError("Runtime:ThreadBindingChanged");
           if (current.slot?.readonly && context.policy.runtimeMode !== "read-only")
             throw new RuntimeError("Runtime:PolicyNotAllowed");
+          if (context.projectId !== null && (current.slot?.checkoutPath ?? current.project?.workspaceRoot) !== context.checkout?.root)
+            throw new RuntimeError("Runtime:ThreadBindingChanged");
           if (recheck) {
             if (context.projectId === null) yield* Effect.promise(() => resolveScratchDirectory(context.policy.runtimeMode, context.policy.cwd));
             else yield* Effect.promise(() => workspace.recheck(context));
@@ -855,11 +901,19 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           if (executor.listPendingRequests(claim.threadId).length)
             throw new RuntimeError("Runtime:PendingRequestBlocksAction");
         }
+        const userInput = threadSnapshot?.inputs?.find(input => input.id === claim.inputId && input.sourceKind === "user");
+        if (userInput && !threadSnapshot?.thread.readOnly) {
+          yield* Effect.promise(() => authorizeLocalRead(claim.threadId));
+        }
         yield* executor.dispatchClaimed(
           { ...claim, ...(skills?.length && { skills }), blocks, ...(continuityPlan && { continuity: continuityPlan.continuity }) },
           providerThreadId,
           resolveRefs(claim.attachmentRefs),
         );
+        if (userInput && currentLocalRead(claim.threadId)) {
+          try { titles.start(userInput, context.selection); }
+          catch { console.warn("thread_title", "preparation_failed"); }
+        }
       }).pipe(Effect.catchCause(cause => Effect.gen(function* () {
         if (Cause.hasInterruptsOnly(cause)) return yield* Effect.failCause(cause);
         const error = Cause.squash(cause);
@@ -876,9 +930,32 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       skipThreads.clear();
       withoutMount.clear();
       while (accepting) {
-        const next = yield* nextClaim;
-        if (!next) break;
-        if (next.claim) yield* Effect.forkScoped(dispatch(next.claim, next.recheck));
+        const { ready, checkedMount } = yield* nextClaim;
+        if (ready) {
+          yield* Effect.forkScoped(dispatch(ready, true));
+          continue;
+        }
+        if (checkedMount) continue;
+        const excluded = new Set([...skipThreads, ...preflighting, ...launching.keys()]);
+        let retry: QueueHead | null = null;
+        for (const [threadId, inputId] of retryInputs) {
+          if (excluded.has(threadId)) continue;
+          const head = yield* storeOperation(() => store.nextInput(undefined, threadId));
+          if (head?.id === inputId) { retry = head; break; }
+          retryInputs.delete(threadId);
+        }
+        const head = retry ?? (yield* storeOperation(() => store.nextInput(excluded)));
+        if (!head) break;
+        preflighting.add(head.threadId);
+        yield* Effect.forkScoped(preflight(head, retry !== null).pipe(
+          Effect.flatMap(claim => claim ? dispatch(claim, false) : Effect.void),
+          Effect.catchCause(cause => Cause.hasInterruptsOnly(cause) ? Effect.failCause(cause) :
+            Effect.logError("消费队首失败", cause).pipe(Effect.andThen(Effect.sleep("1 second")))),
+          Effect.ensuring(Effect.sync(() => {
+            preflighting.delete(head.threadId);
+            if (!skipThreads.has(head.threadId)) Queue.offerUnsafe(wake, undefined);
+          })),
+        ));
       }
     }).pipe(Effect.catchCause(cause => Cause.hasInterruptsOnly(cause) ? Effect.failCause(cause) :
       Effect.logError("消费队列失败", cause).pipe(Effect.andThen(Effect.sleep("1 second")),
@@ -1634,6 +1711,14 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         const thread = readStore.snapshot(threadId)?.thread;
         if (thread?.archivedAt) throw new RuntimeError("Thread:Archived");
         if (thread?.readOnly && !thread.canFollowUp) throw new RuntimeError("Thread:ReadOnly");
+        if (action.kind === "retry") {
+          const head = store.nextInput(undefined, threadId);
+          if (head?.id !== inputId || head.sourceKind !== "user") throw new RuntimeError("Runtime:QueueConflict");
+          if (executor.listPendingRequests(threadId).length) throw new RuntimeError("Runtime:PendingRequestBlocksAction");
+          retryInputs.set(threadId, inputId);
+          Queue.offerUnsafe(wake, undefined);
+          return { inputId };
+        }
         if (action.kind === "promote_to_steer" && executor.listPendingRequests(threadId).length) throw new RuntimeError("Runtime:PendingRequestBlocksAction");
         let target: string | undefined;
         if (action.kind === "promote_to_steer") {
@@ -1775,9 +1860,15 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       async launchThread(command: Parameters<typeof launch>[0]) {
         requireOpen();
         command = normalizeCommandFragments(command, "launch");
-        const result = await guarded(1, () => launch(command));
-        if (accepting && result.kind === "accepted") Queue.offerUnsafe(wake, undefined);
-        return result;
+        const { threadId } = command;
+        launching.set(threadId, (launching.get(threadId) ?? 0) + 1);
+        try { return await guarded(1, () => launch(command)); }
+        finally {
+          const count = launching.get(threadId)!;
+          if (count === 1) launching.delete(threadId);
+          else launching.set(threadId, count - 1);
+          if (accepting) Queue.offerUnsafe(wake, undefined);
+        }
       },
       async sendMessage(command: Parameters<typeof send>[0], signal?: AbortSignal) {
         requireOpen();

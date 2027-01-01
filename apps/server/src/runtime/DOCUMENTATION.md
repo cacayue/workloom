@@ -30,7 +30,7 @@ Run/Attempt 的状态变更通过 [RuntimeStores](../shared/ports/runtime-stores
 
 ### 发送与执行
 
-launch 和 send 共用 [prepare](runtime-host.ts)。它从 [resolveModel](../providers/provider-registry.ts) 取得模型与支持的模式，再调用 [resolveExecutionPolicy](policy-resolver.ts) 把请求与槽位上限、适配器能力对照。不支持的模式在准备工作目录与受理命令前拒绝。项目路径由 createWorkspace 检查，通用对话用 [resolveScratchDirectory](scratch-directory.ts) 检查独立非 Git 目录。
+普通首发和续发先固定模型、权限请求和主预设版本，用已发布快照排除已知无效目标，并检查工作区、引用和附件归属。没有指定模型或已配置默认时，[resolveModel](../providers/provider-registry.ts) 仍负责选出实际默认，冷态可能等待首次快照。队首核验在短提交锁之外取得执行能力；[resolveExecutionPolicy](policy-resolver.ts) 对照权限上限，提交时再检查队首、绑定及取消。显式插话和成员续问保留各自的执行检查。
 
 ## 原对话按需隔离
 
@@ -40,12 +40,13 @@ HTTP 请求例：`{"projectId":"P","worktreeId":null,"isolateWorktree":{}}`。�
 
 ## 命令受理与恢复
 
-从[首发](launch-thread.ts)或[续发](send-message.ts)追到[受理事务](../persistence/runtime/runtime-store.ts)。先以 scope 和 commandId 找回执，原载荷一致才算重放；同键异载荷冲突。新请求校验模型、权限、绑定与待办，通过后写输入和回执。空闲可同时建 Run；积压时先入队，插话可指向现有 Run。提交后才派发。
+从[首发](launch-thread.ts)或[续发](send-message.ts)追到[受理事务](../persistence/runtime/runtime-store.ts)。先以 scope 和 commandId 找回执，原载荷一致才算重放；同键异载荷冲突。普通命令提交输入和 `runId: null` 的回执；重放返回原回执，后续 Run 用 `inputId` 对账。队首核验通过才创建 Run；明确的插话仍可指向现有 Run。首发标题先用本地摘录，原生启动确认后才尝试生成标题，重放不启动生成。
 
 - **明确再执行一次**：用户提交的是新意图，需要独立输入与回执。Attempt 记录某次 Run 的派发事实，不能给旧 Run 追加尝试来冒充新请求。[桌面重试](../../../desktop/src/features/thread/DOCUMENTATION.md#刷新前后还能重放同一命令吗)带回原引用；新命令按当前绑定检查线程引用、预设可见性、成员续问资格和 Crew 有效性。桌面通过 `send?intent=retry` 标明回合重试，冻结命令中的 `retryOfInputId` 参与判重并在受理时核对同线程来源。旧命令缺来源时保持未知。整组重试还核对原成员 ID 列表和顺序，缺失或变动则拒绝；普通新消息仍可只指定 Crew ID。已经受理的同命令重放先匹配回执，不重新选人。
 - **受理已知，插话送达未知**：[队列仓储](../persistence/runtime/queue-store.ts)保留目标、标记 Runtime:OutcomeUnknown 并暂停。原运行结束不会重送。取消暂存后原目标和未知错误仍可从快照、SSE 和历史读回，不能断言已撤回。普通线程还可在核对后[显式恢复](../persistence/runtime/execution-store.ts)解除不确定输入的目标绑定。没有待排输入时，手动续跑另建延续输入。
 - **继续时核对目标**：桌面从当前快照发送 [expectedTarget](../../../../packages/contracts/src/runtime/thread-contract.ts)。鉴权后，[受理事务](../persistence/runtime/execution-store.ts)优先按恢复命令 ID 读原回执，首次受理才核对工作位置、中断运行或暂停队列。队列核对暂停原因、保留运行、待排输入顺序和各输入变更序列；同一输入在点击后被改写也会返回 `blocked / target_changed`。不带目标或使用 `manual_resume` 的旧调用仍按原规则受理。
 - **只继续原轮**：主会话和成员的取消轮确认使用 `original_run`。事务复核最新取消轮、取消确认、工作位置、暂停原因和待发快照，只新建一条通过原模型和工作区预检的续跑输入与 Run。成员用同一子线程的新任务记录绑定该 Run。领取器只对这条 Run 越过队列暂停，仍核对权限、待办和写者；续跑结束不解除暂停、不清除未知插话绑定。重启前未派发的原轮续跑不作为可放行的保留队首；队列暂停时也不会自动续跑。
+- **只重试队首**：对普通线程提交 `queueAction({kind: "retry"})`，只核验暂停队列中那一条输入。修正失败队首用带 `retryOfInputId` 的新命令替换；原输入保留为已取消。两条路径都不解除队列暂停。重新打开后按输入读回实际结果。
 - **恢复整条队列**：`resumed_queue.inputId` 指保留运行的输入或队首。在解除未知插话绑定的同一事务里，Host 按本线程实际解除的输入 ID 查原本地发送回执，逐条写入 `steer_released`（原 commandId、inputId）。[线程快照与 SSE](../../../../packages/contracts/src/runtime/thread-read.ts)都带这份记录，[桌面](../../../desktop/src/features/thread/DOCUMENTATION.md#刷新前后还能重放同一命令吗)据此核对草稿。它只证明交回队列，不证明驱动已开始或早先插话送达。已取消项、被拒绝的继续和原回执重放不新增记录。
 - **结构化片段单真值与 v15 结构化存储**：`send` / `launch` / `queueAction(edit)` 传入 `promptFragments` 时须经 [validatePromptFragmentsConsistency](../../../../packages/contracts/src/runtime/prompt-fragments.ts) 与正文、`references`、`executionMentions` 严格一致，并直接持久化于自 v15 引入的 `thread_inputs` 结构化列（`prompt_fragments_json`、`execution_mentions_json`、`main_preset_json`，不再借用 `systemMarkerRecorded` 系统事件标记）。`queueAction(edit)` 省略 `promptFragments` 时仅允许在正文、`references` 与 `executionMentions` 均未改变（例如仅改附件/模型/策略）时沿用原结构化片段；若修改了正文或引用/点名却未提供同步后的 `promptFragments`，直接拒绝 409 `Runtime:QueueConflict`（已移除猜测式片段调和）。无结构化片段的历史旧记录保持无片段降级读回。[快照读库](../persistence/runtime/thread-read-store.ts)、[增量水合](../persistence/runtime/thread-event-source.ts)与[历史展开](../persistence/runtime/thread-history.ts)直接从 `thread_inputs` 结构化列投影 `promptFragments`、`executionMentions` 与 `mainPreset`。
 - **恢复显示**：索引流提示列表变化，单线程流按自己的游标补读。序号缺口、重同步要求或载荷无法还原时，[桌面分别重取父子快照](../../../desktop/src/features/thread/DOCUMENTATION.md#父子线程如何恢复)。正常退出以最后生效的「重启后自动续跑」为准。关闭时立即收尾并暂停未派发的保留项；开启时将判定留给下次启动。Host 重启另按[续跑条件](../../../../docs/decisions/0017-optional-restart-continuation.md)判断，不从断线事件发命令。

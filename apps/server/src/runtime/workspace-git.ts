@@ -1,4 +1,6 @@
 import { baseGitEnv } from "./git-env.ts";
+import { availableParallelism } from "node:os";
+import { measureRuntime } from "../shared/measurement-context.ts";
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { runtimePaths } from "../shared/runtime-paths.ts";
@@ -18,22 +20,38 @@ export async function git(args: string[]) {
   return stdout;
 }
 
-export async function readGitWorktrees(location: string[], skipCreating = false) {
+async function worktreeRecords(location: string[], skipCreating: boolean) {
   const data = await git([...location, "worktree", "list", "--porcelain", "-z"]);
-  const records = new Map<string, GitWorktreeState>();
-  for (const record of data.split("\0\0")) {
+  return data.split("\0\0").flatMap(record => {
     const [path, ...fields] = record.split("\0");
-    if (!path?.startsWith("worktree ") || fields.includes("bare")) continue;
-    if (skipCreating && fields.some(field => field.startsWith("locked wl-create-"))) continue;
+    if (!path?.startsWith("worktree ") || fields.includes("bare")) return [];
+    if (skipCreating && fields.some(field => field.startsWith("locked wl-create-"))) return [];
     const branch = fields.find(field => field.startsWith("branch refs/heads/"))?.slice("branch refs/heads/".length) ?? null;
     const hash = fields.find(field => field.startsWith("HEAD "))?.slice(5);
     const flag = (name: string) => fields.some(field => field === name || field.startsWith(name + " "));
-    const listed = path.slice("worktree ".length);
-    const canonical = await realpath(listed).catch(() => listed);
-    records.set(canonical, { branch, head: hash && !/^0+$/.test(hash) ? hash : null,
-      locked: flag("locked"), prunable: flag("prunable") });
+    return [{ listed: path.slice("worktree ".length), state: { branch, head: hash && !/^0+$/.test(hash) ? hash : null,
+      locked: flag("locked"), prunable: flag("prunable") } satisfies GitWorktreeState }];
+  });
+}
+
+export async function readGitWorktrees(location: string[], skipCreating = false) {
+  const records = new Map<string, GitWorktreeState>();
+  for (const { listed, state } of await worktreeRecords(location, skipCreating)) {
+    records.set(await realpath(listed).catch(() => listed), state);
   }
   return records;
+}
+
+/** Check the canonical target without statting every unrelated checkout. */
+export async function readGitWorktree(root: string) {
+  const records = await worktreeRecords(["-C", root], false);
+  const exact = records.find(record => record.listed === root);
+  if (exact) return exact.state;
+  // Keep support for Git registrations whose recorded directory uses an alias.
+  for (const { listed, state } of records) {
+    if (await realpath(listed).catch(() => listed) === root) return state;
+  }
+  return undefined;
 }
 
 export async function isDirty(path: string) {
@@ -71,7 +89,19 @@ async function outsideCheckout(root: string, directory: string) {
   }
 }
 
-async function createIsolation(root: string, base: string | { head: string }, baseDir: string, settings?: ServerSettings, outside = false) {
+async function launchCheckoutConfig(args: string[]) {
+  const workers = Math.min(16, availableParallelism());
+  if (workers < 2) return [];
+  try {
+    await git([...args, "config", "--get", "checkout.workers"]);
+    return []; // Respect the repository/user's explicit setting, including zero (auto).
+  } catch (error) {
+    if (!isGitExitCode(error, 1)) throw error;
+    return ["-c", "checkout.workers=" + workers];
+  }
+}
+
+async function createIsolation(root: string, base: string | { head: string }, baseDir: string, settings?: ServerSettings, outside = false, forLaunch = false) {
   const args = ["-C", root];
   if (typeof base === "string" && !await gitRefExists(args, "refs/heads/" + base)) throw new RuntimeError("Git:BranchNotFound");
   const uuid = randomUUID();
@@ -89,8 +119,10 @@ async function createIsolation(root: string, base: string | { head: string }, ba
   if (typeof base === "string" && outside) start = (await git([...args, "rev-parse", "--verify", start + "^{commit}"])).trim();
   const unlock = () => git([...args, "worktree", "unlock", "--", path]);
   const reason = "wl-create-" + uuid;
+  const checkoutConfig = forLaunch ? await launchCheckoutConfig(args) : [];
   try {
-    await git([...args, "worktree", "add", "--lock", "--reason", reason, "--no-track", "-b", branch, "--", path, start]);
+    await measureRuntime("isolate_checkout", () =>
+      git([...args, ...checkoutConfig, "worktree", "add", "--lock", "--reason", reason, "--no-track", "-b", branch, "--", path, start]));
   } catch (error) {
     if (outside || typeof base !== "string") {
       const records = await git([...args, "worktree", "list", "--porcelain", "-z"]);
@@ -176,13 +208,15 @@ export function workspaceGit(store: WorkspaceStore, inspectCheckout: (root: stri
       const created = await createIsolation(root, { head }, baseDir, settings?.());
       return { ...created, head, projectId, worktreeId: randomUUID() };
     },
-    async isolate(projectId: string, base: string, options?: { outside: boolean }) {
+    async isolate(projectId: string, base: string, options?: { outside?: boolean; forLaunch?: true }) {
       const project = store.getProject(projectId);
       if (project.status !== "active") throw new RuntimeError("Project:Archived");
-      if (!await inspectCheckout(project.workspaceRoot, project, "full-access")) throw new RuntimeError("Workspace:NotGitRepository");
-      const created = await createIsolation(project.workspaceRoot, base, baseDir, settings?.(), options?.outside);
+      if (!await measureRuntime("isolate_source", () => inspectCheckout(project.workspaceRoot, project, "full-access")))
+        throw new RuntimeError("Workspace:NotGitRepository");
+      const created = await createIsolation(project.workspaceRoot, base, baseDir, settings?.(), options?.outside, options?.forLaunch);
       try {
-        const slot = store.registerSlot({ projectId, checkoutPath: created.path, readonly: false });
+        const slot = await measureRuntime("isolate_register", async () =>
+          store.registerSlot({ projectId, checkoutPath: created.path, readonly: false }));
         return { slot, unlock: created.unlock, async rollback() { await created.rollback(); store.deleteSlot(slot.id); } };
       } catch (error) { await created.rollback(); throw error; }
     },

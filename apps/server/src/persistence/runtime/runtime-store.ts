@@ -8,9 +8,9 @@ import { pendingQueuedInput } from "./queue-store.ts";
 import { appendThreadEvent, invalidateBoard } from "./thread-events.ts";
 import { isDeepStrictEqual } from "node:util";
 import { randomUUID } from "node:crypto";
-import { deriveThreadTitle, executionTargetKey, LOCAL_COMMAND_SCOPE, isRuntimeModeAbove, normalizeDeliveryMode, type CommandReceipt, type ExecutionMentionMarkerEntry, type FirstExecutionContext, type Run, type SendCommandInput } from "@workloom/contracts";
-import { and, eq, isNotNull, notExists, max, sql } from "drizzle-orm";
-import type { ResolvedExecutionMetadata, SendCommandStore } from "../../shared/ports/runtime-stores.ts";
+import { deriveThreadTitle, executionTargetKey, LOCAL_COMMAND_SCOPE, THREAD_RUNTIME_MODE, isRuntimeModeAbove, normalizeDeliveryMode, type CommandReceipt, type ExecutionMentionMarkerEntry, type FirstExecutionContext, type Run, type SendCommandInput } from "@workloom/contracts";
+import { and, eq, isNotNull, isNull, notExists, max, sql } from "drizzle-orm";
+import type { CommandPreparation, ResolvedExecutionMetadata, SendCommandStore, WorkspaceBinding } from "../../shared/ports/runtime-stores.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { matchReceipt } from "../../shared/send-receipt.ts";
 import { type SqliteDb, type WriteTxDb, withReadTx, withWriteTx } from "../sqlite.ts";
@@ -33,6 +33,17 @@ function executionInputColumns(
     executionMentionsJson: mentions.length > 0 ? mentions : null,
     mainPresetJson: resolvedExecution?.mainPreset ?? null,
   };
+}
+
+function pinnedIntent(input: CommandPreparation) {
+  if (!("firstContext" in input)) return { selection: input.selection, policy: input.policy };
+  const { selection, policy } = input.firstContext;
+  return { selection, policy: { runtimeMode: policy.runtimeMode, interactionMode: policy.interactionMode } };
+}
+
+function pinnedBinding(binding: Parameters<typeof normalizeThreadBinding>[0], checked?: WorkspaceBinding) {
+  const checkoutRoot = checked?.slot?.checkoutPath ?? checked?.project?.workspaceRoot;
+  return { ...normalizeThreadBinding(binding), ...(checkoutRoot && { checkoutRoot }) };
 }
 
 function queueRun(
@@ -98,7 +109,8 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
         boundRunId: row.runId ?? stored.receipt.runId, inputStatus: row.input.status };
     }),
     replayLaunch: (key, fingerprint) => withReadTx(db.$client, () => readLaunch(key, fingerprint)),
-    acceptLaunch: ({ command, payloadFingerprint, firstContext, checkedBinding, resolvedExecution, at }, markCreated) => observedWrite(db, (db, decided) => {
+    acceptLaunch: input => observedWrite(db, (db, decided) => {
+      const { command, payloadFingerprint, checkedBinding, resolvedExecution, at } = input;
       const existing = readLaunch(command, payloadFingerprint);
       if (existing) {
         if (existing.kind === "accepted") decided({ source: "runtime", stage: "replay" }, receiptLinks("launch", existing.receipt));
@@ -110,20 +122,36 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
       if (!isDeepStrictEqual(readWorkspaceBinding(db, binding), checkedBinding)) throw new RuntimeError("Runtime:WorktreeUnavailable");
 
       const preset = resolvedExecution?.mainPreset?.preset;
-      if (preset && (!isCurrentPresetVersion(db, preset) || isRuntimeModeAbove(firstContext.policy.runtimeMode, preset.runtimeMode)))
+      if (preset && (!isCurrentPresetVersion(db, preset) || isRuntimeModeAbove(pinnedIntent(input).policy.runtimeMode ?? THREAD_RUNTIME_MODE, preset.runtimeMode)))
         throw new RuntimeError("Runtime:PolicyNotAllowed");
       checkReferences(db, command);
       const row = { queueState: "active" as const, queuePauseReason: null, id: threadId, ...binding, parentThreadId: null, readOnly: false,
         collaborationEnabled: command.collaborationEnabled ?? true, title: deriveThreadTitle(prompt, command.promptFragments), settledAt: null, archivedAt: null, createdAt: at, updatedAt: at };
       db.insert(threads).values(row).run();
-      const { run, receipt } = queueRun(db, command, firstContext, payloadFingerprint, resolvedExecution, at);
+      const admission = "firstContext" in input
+        ? queueRun(db, command, input.firstContext, payloadFingerprint, resolvedExecution, at)
+        : (() => {
+          const inputId = randomUUID();
+          const receipt = { scope: command.scope, commandId: command.commandId, threadId, inputId, runId: null, acceptedAt: at };
+          db.insert(threadInputs).values({ id: inputId, threadId, prompt, sourceKind: "user", deliveryMode: "queue", status: "queued",
+            position: 0, expectedBindingJson: pinnedBinding(binding, checkedBinding), selectionJson: input.selection, policyJson: input.policy,
+            referencesJson: command.references, ...executionInputColumns(command, resolvedExecution),
+            attachmentsJson: command.attachments ?? [], createdAt: at, updatedAt: at }).run();
+          db.insert(commandReceipts).values({ ...receipt, payloadHash: payloadFingerprint, createdAt: at }).run();
+          return { receipt, run: null };
+        })();
+      const { receipt, run } = admission;
       const thread = threadSummary(db, row);
       appendThreadEvent(db, threadId, { kind: "threadUpdated", thread }, at);
-      appendThreadEvent(db, threadId, { kind: "runUpdated", run }, at);
+      if (run) appendThreadEvent(db, threadId, { kind: "runUpdated", run }, at);
       decided({ source: "runtime", stage: "accepted" }, receiptLinks("launch", receipt));
-      markCreated?.();
       return { kind: "accepted", receipt, thread } as const;
     }),
+    isLaunchInput: inputId => !!db.select({ id: threadInputs.id }).from(threadInputs)
+      .innerJoin(threads, eq(threads.id, threadInputs.threadId))
+      .innerJoin(commandReceipts, eq(commandReceipts.inputId, threadInputs.id))
+      .where(and(eq(threadInputs.id, inputId), eq(threadInputs.createdAt, threads.createdAt), isNull(commandReceipts.runId),
+        sql`${threadInputs.id} = (select first.id from thread_inputs first where first.thread_id = ${threads.id} order by first.rowid limit 1)`)).get(),
     applyGeneratedTitle: (inputId, prompt, title, at) => withWriteTx(db, tx => {
       const input = tx.select().from(threadInputs).where(eq(threadInputs.id, inputId)).get();
       if (!input || input.prompt !== prompt || blocked(input.threadId)) return;
@@ -133,7 +161,10 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
       const thread = threadSummary(tx, { ...row, title });
       appendThreadEvent(tx, row.id, { kind: "threadUpdated", thread }, at);
     }),
-    accept: ({ followUp, steerRunId, command, payloadFingerprint, firstContext, checkedBinding, resolvedExecution, at }) => observedWrite(db, (db, decided) => {
+    accept: input => observedWrite(db, (db, decided) => {
+      const { followUp, steerRunId, deferRun, command, payloadFingerprint, checkedBinding, resolvedExecution, at } = input;
+      const firstContext = "firstContext" in input ? input.firstContext : undefined;
+      const { selection, policy } = pinnedIntent(input);
       const { threadId } = command;
       if (blocked(threadId)) throw new RuntimeError("Thread:NotFound");
       const stored = lookup(command);
@@ -154,14 +185,14 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
       if (requested && expectedPolicy)
         expectedPolicy = { ...expectedPolicy, runtimeMode: requested, maxRuntimeMode: requested };
       if (followUp?.authority) {
-        if (steerRunId || followUp.agentFollowUp || !isDeepStrictEqual(followUp.authority, readMemberFollowUpAuthority(db, threadId)))
+        if (!firstContext || steerRunId || followUp.agentFollowUp || !isDeepStrictEqual(followUp.authority, readMemberFollowUpAuthority(db, threadId)))
           throw new RuntimeError("Runtime:PolicyNotAllowed", undefined, { reason: "preview_changed" });
-      } else if (followUp && (!child || !expectedPolicy || expectedPolicy.runtimeMode !== firstContext.policy.runtimeMode ||
+      } else if (followUp && (!child || !firstContext || !expectedPolicy || expectedPolicy.runtimeMode !== firstContext.policy.runtimeMode ||
           expectedPolicy.interactionMode !== firstContext.policy.interactionMode || expectedPolicy.cwd !== firstContext.policy.cwd)) {
         throw new RuntimeError("Runtime:PolicyNotAllowed");
       }
       const bind = (inputId: string, runId: string | null) => {
-        if (followUp && child) recordFollowUp(db, { ...followUp, runtimeMode: firstContext.policy.runtimeMode, childThreadId: threadId, inputId, runId,
+        if (followUp && child && firstContext) recordFollowUp(db, { ...followUp, runtimeMode: firstContext.policy.runtimeMode, childThreadId: threadId, inputId, runId,
           payloadHash: payloadFingerprint, selection: firstContext.selection, at });
       };
       const activeRun = readActiveRun(db, threadId);
@@ -170,15 +201,21 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
         throw new RuntimeError("Runtime:ThreadBindingChanged");
       }
 
-      const retry = command.retryOfInputId && command.intent === "retry"
-        ? db.select({ fragments: threadInputs.promptFragmentsJson }).from(threadInputs)
-          .where(and(eq(threadInputs.threadId, threadId), eq(threadInputs.id, command.retryOfInputId))).get()
+      const source = command.retryOfInputId && command.intent === "retry"
+        ? db.select().from(threadInputs).where(and(eq(threadInputs.threadId, threadId), eq(threadInputs.id, command.retryOfInputId))).get()
         : undefined;
-      if (command.retryOfInputId && !retry) {
-        throw new RuntimeError("Runtime:PolicyNotAllowed", "重试来源必须是本线程的输入。");
-      }
+      if (command.retryOfInputId && !source) throw new RuntimeError("Runtime:PolicyNotAllowed", "重试来源必须是本线程的输入。");
+      if (!followUp && (source?.lastPreflightErrorJson?.code === "Runtime:OutcomeUnknown" ||
+        (source?.status === "queued" && source.targetRunId !== null)))
+        throw new RuntimeError("Runtime:OutcomeUnknown");
+      if (source && !followUp && db.select({ id: attempts.id }).from(attempts).innerJoin(runs, eq(attempts.runId, runs.id))
+        .where(and(eq(runs.inputId, source.id), eq(attempts.dispatchKind, "possiblyDelivered"), sql`${attempts.nativeOutcome} is null`)).get())
+        throw new RuntimeError("Runtime:OutcomeUnknown");
+      const replacement = source && !followUp && source.status === "queued" && source.targetRunId === null;
+      if (replacement && (!source.lastPreflightErrorJson || db.select({ id: runs.id }).from(runs).where(eq(runs.inputId, source.id)).get()))
+        throw new RuntimeError("Runtime:QueueConflict");
       const citations = citationsOf(command.promptFragments);
-      const previousCitations = citationsOf(retry?.fragments);
+      const previousCitations = citationsOf(source?.promptFragmentsJson);
       if (previousCitations.length && !isDeepStrictEqual(citations, previousCitations))
         throw new RuntimeError("Runtime:CitationInvalid");
       if (citations.length) {
@@ -191,11 +228,11 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
       if (changed) invalidateBoard(db, threadId, at);
       const tail = db.select({ position: max(threadInputs.position) }).from(threadInputs)
         .where(and(eq(threadInputs.threadId, threadId), pendingQueuedInput(db))).get()?.position;
-      if (activeRun || tail != null) {
+      if (deferRun || !firstContext || activeRun || tail != null || thread.queueState === "paused" || (!followUp && command.intent === "retry")) {
         const active = steerRunId && activeRun?.runId === steerRunId && thread.queueState !== "paused"
           ? db.select().from(runs).where(and(eq(runs.id, steerRunId),
             notExists(db.select().from(attempts).where(and(eq(attempts.runId, runs.id), isNotNull(attempts.cancelRequestedAt)))))).get() : null;
-        const target = active &&
+        const target = !replacement && firstContext && active &&
           active.firstContextJson.policy.runtimeMode === firstContext.policy.runtimeMode &&
           active.firstContextJson.policy.interactionMode === firstContext.policy.interactionMode &&
           active.firstContextJson.policy.cwd === firstContext.policy.cwd &&
@@ -204,20 +241,24 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
         if (command.deliveryMode === "steer" && !target) throw new RuntimeError("Runtime:SteerUnavailable");
         const inputId = randomUUID();
         const receipt = { scope: command.scope, commandId: command.commandId, threadId, inputId, runId: target ?? null, acceptedAt: at };
+        if (replacement) db.update(threadInputs).set({ status: "cancelled", updatedAt: at }).where(eq(threadInputs.id, source.id)).run();
         db.insert(threadInputs).values({ id: inputId, threadId, prompt: command.prompt, retryOfInputId: command.retryOfInputId, sourceKind: "user",
           deliveryMode: target ? normalizeDeliveryMode(command.deliveryMode) : "queue", status: "queued", targetRunId: target ?? null,
-          position: target && command.deliveryMode === "steer" ? 0 : (tail ?? -1) + 1, expectedBindingJson: normalizeThreadBinding(firstContext),
-          selectionJson: firstContext.selection,
-          policyJson: { runtimeMode: firstContext.policy.runtimeMode, interactionMode: firstContext.policy.interactionMode },
+          position: target && command.deliveryMode === "steer" ? 0 : replacement ? source.position : (tail ?? -1) + 1,
+          expectedBindingJson: pinnedBinding(thread, deferRun || !firstContext ? checkedBinding : undefined),
+          selectionJson: selection,
+          policyJson: policy,
           referencesJson: command.references,
           ...executionInputColumns(command, resolvedExecution),
+          ...(source?.mainPresetJson && { mainPresetJson: source.mainPresetJson }),
           attachmentsJson: command.attachments ?? [], createdAt: at, updatedAt: at }).run();
         db.insert(commandReceipts).values({ ...receipt, payloadHash: payloadFingerprint, createdAt: at }).run();
         db.update(threads).set({ collaborationEnabled, updatedAt: at, settledAt: null }).where(eq(threads.id, threadId)).run();
         if (changed || thread.settledAt !== null) publishThreadState(db, threadId, at);
         bind(inputId, null);
         decided({ source: "runtime", stage: target ? "accepted" : "queued" }, receiptLinks("send", receipt));
-        return target ? { kind: "accepted", receipt, steerRunId: target } as const : { kind: "accepted", receipt } as const;
+        return { kind: "accepted", receipt, ...(target && { steerRunId: target }),
+          ...(replacement && thread.queuePauseReason === "preflight_failed" && { retryHead: true }) } as const;
       }
       if (command.deliveryMode === "steer") throw new RuntimeError("Runtime:SteerUnavailable");
       const acceptedCommand = followUp ? { ...command, selection: firstContext.selection, policy: {

@@ -1,3 +1,4 @@
+import { authorizeTurnStart } from "./_internal/rpc-requests.ts";
 import { codexTurnOptions } from "./_internal/model-options.ts";
 import type { ServerProviderUsageLimits } from "@workloom/contracts";
 import { isCodexAppServerError } from "./errors.ts";
@@ -246,6 +247,7 @@ const makeSessionRuntime = (options: {
               Effect.mapError((error) => toProviderSessionError(error)),
               Effect.tap((res) => turnRegistry.completeStart(ticket, res.turn.id)),
               Effect.map((res): ProviderTurnId => res.turn.id),
+              Effect.provideService(authorizeTurnStart, input.authorizeStart),
             ))),
         (ticket) => turnRegistry.cancelStart(ticket),
       );

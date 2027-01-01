@@ -36,6 +36,7 @@ import {
   mergeDecisionRecords,
 } from "./decision-receipt-lifecycle";
 import { DecisionReceiptRow, RuntimeRequestCard, RuntimeRequestDock } from "./runtime-request-card";
+import { AdmissionBubble } from "./launch-admission-view";
 import { QueueTray } from "./queue-tray";
 import { DraftSaveWarning, LeaveRecovery, OtherDrafts, RewindNoticeBar } from "./recovery-exit";
 import { FrozenTarget } from "./project-input";
@@ -197,7 +198,8 @@ const ConversationBody = memo(function ConversationBody({ tasks, managesDecision
   const otherDrafts = (localDraft ?? draft).savedDrafts;
   const original = localDraft?.pending ?? draft.pendingCommand;
   const recoveryId = original?.commandId ?? composer.recoveryId;
-  const composerMessage = recoveryId && (localDraft ? sending : pending === "send") ? <output>{t("inputSending")}</output> : recoveryId ? <>
+  const saving = localDraft ? sending : pending === "send";
+  const composerMessage = recoveryId && saving ? <output>{t("laStateSaving")}</output> : recoveryId ? <>
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-secondary">
       <output>{t("inputUnknown")}</output>
       <InspectionAction target={{ by: "command", id: recoveryId }} caption={t("inputCheck")} />
@@ -297,16 +299,44 @@ const ConversationBody = memo(function ConversationBody({ tasks, managesDecision
   ) : null;
 
   if (missing) return <div className="p-4"><Banner role="alert" tone="amber">{tErr("codeThreadNotFound")}</Banner></div>;
-  const tray = thread && <QueueTray resumeKey={queue.resumeKey} items={toQueueTrayItems(queued, ctx, t, tasks ?? snapshot?.delegations?.items)} queueState={thread.queueState} queuePauseReason={thread.queuePauseReason} canSteer={steerReady}
+  const waiting = draft.acceptedInput && !snapshot?.inputs?.some(item => item.id === draft.acceptedInput?.id) &&
+    !snapshot?.runs.some(run => run.inputId === draft.acceptedInput?.id) ? draft.acceptedInput : undefined;
+  const head = queued[0];
+  const failedHead = !edit && !thread?.archivedAt && (!thread?.readOnly || thread.canFollowUp) && thread?.queueState === "paused" && thread.queuePauseReason === "preflight_failed" &&
+    head?.sourceKind === "user" && !head.targetRunId && head.lastPreflightError ? head : undefined;
+  const queueBusy = !!pending || stopping || cooldown || !!activeRequests.length;
+  const tray = thread && <>
+    {failedHead && (
+      <div className="mb-2 space-y-1.5" data-admission-state="not_executed">
+        <AdmissionBubble prompt={failedHead.prompt} attachmentNames={failedHead.attachments.map(file => file.name)} />
+        <div className="ml-auto max-w-[96%] space-y-2 rounded-lg border border-danger/30 bg-surface px-3 py-2.5 text-meta sm:max-w-[82%]">
+          <div role="alert" className="text-danger [overflow-wrap:anywhere]">
+            {t("laStateNotExecuted")} · {failedHead.lastPreflightError?.message}
+          </div>
+          <p>{t("laDescNotExecuted")}</p>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <InspectionAction target={{ by: "input", id: failedHead.id }} caption={t("laActionDetails")} />
+            <Button size="xs" variant="ink" disabled={queueBusy} onClick={() => {
+              void mutate(failedHead.id, { kind: "retry" });
+              document.getElementById("message-input")?.focus();
+            }}>{t("laActionRetry")}</Button>
+            <Button size="xs" variant="outline" disabled={queueBusy} onClick={() => editQueued(failedHead.id)}>{t("laActionRevise")}</Button>
+            <Button size="xs" variant="danger" disabled={queueBusy} onClick={() => void mutate(failedHead.id, { kind: "cancel" })}>{t("laActionCancel")}</Button>
+          </div>
+        </div>
+      </div>
+    )}
+    <QueueTray wrapPromptOnMobile resumeKey={queue.resumeKey} items={toQueueTrayItems(failedHead ? queued.slice(1) : queued, ctx, t, tasks ?? snapshot?.delegations?.items)} queueState={thread.queueState} queuePauseReason={thread.queuePauseReason} canSteer={steerReady}
               renderDetails={inputId => <InspectionAction target={{ by: "input", id: inputId }} />}
-              busy={!!pending || stopping || cooldown || !!activeRequests.length} editingInputId={edit?.inputId}
+              busy={queueBusy} editingInputId={edit?.inputId}
               heldRun={!!queue.held}
               onResumeQueue={queue.resumeQueue}
               onPromoteToSteer={key => void mutate(key, { kind: "promote_to_steer" })}
               onEdit={editQueued}
               onCancelEdit={cancelEdit}
-              onReorder={(key, position) => void mutate(key, { kind: "reorder", position })}
-              onCancel={key => void mutate(key, { kind: "cancel" })} />;
+              onReorder={(key, position) => void mutate(key, { kind: "reorder", position: failedHead ? position + 1 : position })}
+              onCancel={key => void mutate(key, { kind: "cancel" })} />
+  </>;
   return (
     <LiveRunInspection review={(target, page) => {
       if (!id || target.by !== "command" || draft.pendingCommand?.commandId !== target.id || sending) return;
@@ -352,6 +382,11 @@ const ConversationBody = memo(function ConversationBody({ tasks, managesDecision
       <CitationRuntimeContext.Provider value={citations.runtime}>
       <ConversationPane
         active={Boolean(localDraft)}
+        launchMessage={localDraft?.pending && (
+              <div className="mb-2 max-h-[30vh] overflow-auto" data-admission-state={saving ? "saving" : "unknown_outcome"}>
+                <AdmissionBubble prompt={localDraft.pending.prompt} attachmentNames={(localDraft.pending.attachments ?? []).map(file => file.name)} />
+              </div>
+            )}
         continuityId={localDraft ? localDraft.reservedThreadId : id}
         banners={banners}
         projectName={project && labels.get(project.id)}
@@ -383,6 +418,12 @@ const ConversationBody = memo(function ConversationBody({ tasks, managesDecision
         }
         composerLead={
           <>
+            {waiting && (
+              <div className="mb-2 max-h-[30vh] overflow-auto" data-admission-state="saved_waiting">
+                <AdmissionBubble prompt={waiting.prompt} attachmentNames={waiting.attachmentNames} />
+                <output className="block text-right text-meta text-secondary">{t("laStateSavedWaiting")}</output>
+              </div>
+            )}
             <DecisionDock />
             {!managesDecisions && (activeRequests.length > 0 || !!snapshot?.requestReviews?.length) && (
               <RuntimeRequestDock pendingApproval={activeRequests.some(request => request.kind === "approval")}>

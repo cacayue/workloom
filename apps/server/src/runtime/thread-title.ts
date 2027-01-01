@@ -1,4 +1,4 @@
-import { deriveRawThreadTitle, parseThreadPaste } from "@workloom/contracts";
+import { deriveRawThreadTitle, parseThreadPaste, type ModelSelection, type ThreadInput } from "@workloom/contracts";
 import { z } from "zod";
 import type { ProviderRegistry } from "../providers/provider-registry.ts";
 import type { SendCommandStore } from "../shared/ports/runtime-stores.ts";
@@ -14,8 +14,7 @@ function issueNumbers(line: string) {
 export function createThreadTitles(store: SendCommandStore, composer: (typeof ProviderRegistry.Service)["composer"], now: () => string) {
   const pending = new Map<string, AbortController>();
 
-  async function generate({ command, firstContext }: Parameters<SendCommandStore["acceptLaunch"]>[0], inputId: string) {
-    const { threadId, prompt, promptFragments } = command;
+  async function generate({ id, threadId, prompt, promptFragments }: ThreadInput, selection: ModelSelection) {
     const parts = promptFragments?.length ? promptFragments : parseThreadPaste(undefined, prompt);
     const text = parts.flatMap(part => part.kind === "text" ? [part.text] : []).join(" ").trim();
     if (!text) return;
@@ -24,7 +23,6 @@ export function createThreadTitles(store: SendCommandStore, composer: (typeof Pr
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)]);
     let failure = "provider_unavailable";
     try {
-      const { selection } = firstContext;
       const { instance } = await composer(selection.instanceId);
       if (!instance.generateThreadTitle || signal.aborted) return;
       const output = await instance.generateThreadTitle(selection, text.slice(0, 4096), signal);
@@ -34,7 +32,7 @@ export function createThreadTitles(store: SendCommandStore, composer: (typeof Pr
       const excerpt = deriveRawThreadTitle(prompt, promptFragments);
       if (!signal.aborted && issueNumbers(excerpt).every(number => generated.has(number))) {
         failure = "write_failed";
-        store.applyGeneratedTitle(inputId, prompt, title, now());
+        store.applyGeneratedTitle(id, prompt, title, now());
       }
     } catch {
       if (!controller.signal.aborted) console.warn("thread_title", signal.aborted ? "timeout" : failure);
@@ -44,12 +42,10 @@ export function createThreadTitles(store: SendCommandStore, composer: (typeof Pr
   }
 
   return {
-    acceptLaunch(input: Parameters<SendCommandStore["acceptLaunch"]>[0]) {
-      let created = false;
-      const result = store.acceptLaunch(input, () => { created = true; });
-      // Only the winning transaction owns this optional work. Never retry on replay.
-      if (created && result.kind === "accepted") void generate(input, result.receipt.inputId).catch(() => console.warn("thread_title", "preparation_failed"));
-      return result;
+    start(input: ThreadInput, selection: ModelSelection) {
+      if (!pending.has(input.threadId) && store.isLaunchInput(input.id)) {
+        void generate(input, selection).catch(() => console.warn("thread_title", "preparation_failed"));
+      }
     },
     cancel(id: string) { pending.get(id)?.abort(); },
     close() { for (const controller of pending.values()) controller.abort(); },

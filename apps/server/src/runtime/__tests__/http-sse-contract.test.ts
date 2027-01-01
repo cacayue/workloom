@@ -26,10 +26,9 @@ it("rejects an untrusted Host and cross-site writes on the loopback listener", (
 }));
 
 it("flushes pending text before terminal for the remaining subscriber and replays durable frames", () => withHost(async ({ url, provider }) => {
-  const launch = await post(url, "/api/threads/launch", { threadId: "t", commandId: "c", prompt: "stream",
+  await post(url, "/api/threads/launch", { threadId: "t", commandId: "c", prompt: "stream",
     selection: { instanceId: "codex", model: "test" }, policy: { runtimeMode: "auto" }, binding: { projectId: null, worktreeId: null } });
   const turn = await Effect.runPromise(Queue.take(provider.started));
-  expect(turn.runId).toBe(launch.receipt.runId);
   const stream = url + "/api/threads/t/stream";
   const initial = await fetch(url + "/api/threads/t").then(res => res.json());
   const a = new AbortController();

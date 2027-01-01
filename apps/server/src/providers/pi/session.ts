@@ -203,6 +203,8 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput, res
           if (!await unchanged()) throw failure("Pi 程序已变化，无法确认执行版本");
           const payload = await prompt(turn, rpc);
           const baseline = await rpc.call("get_session_stats");
+          const denied = turn.authorizeStart?.();
+          if (denied) throw denied;
           const providerTurnId =
             binding + ":" + (Number(baseline.userMessages) + 1);
           const ref = {

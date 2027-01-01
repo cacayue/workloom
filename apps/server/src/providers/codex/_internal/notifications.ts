@@ -222,7 +222,7 @@ export function makeNotificationHandler(options: Options) {
       case "turn/started":
         return Effect.gen(function* () {
           const ref = yield* options.turnRegistry.resolve(event.params.threadId, event.params.turn.id);
-          if (ref) yield* options.events.publish({ ...ref, type: "turn.started", providerSessionId: options.providerSessionId,
+          if (ref) yield* options.events.publish({ ...ref, type: "turn.started", native: true, providerSessionId: options.providerSessionId,
             at: nowIso(), startedAt: turnTime(event.params.turn.startedAt) });
         });
       case "turn/completed":

@@ -1,3 +1,4 @@
+import type { ProviderSessionError } from "../host/errors.ts";
 import type { HostInstructionBlock } from "./runtime-instructions.ts";
 import type {
   ThreadHistoryReasoning, SessionNotice, AttemptId, ErrorInfo, IsoDateTime, ModelSelection, PendingRequest,
@@ -72,6 +73,8 @@ export interface ResolvedProviderAttachment {
 }
 
 export interface ProviderTurnInput extends Omit<ProviderTurnRef, "providerTurnId"> {
+  /** Recheck Host authority after local preparation and before submitting the native prompt. */
+  readonly authorizeStart?: () => ProviderSessionError | undefined;
   readonly prompt: string;
   readonly attachments?: readonly ResolvedProviderAttachment[];
   readonly skills?: readonly { name: string; path: string }[];

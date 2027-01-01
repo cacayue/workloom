@@ -8,6 +8,7 @@ import { projectResources } from "./project-resources.ts";
 import { providerResources } from "./provider-resources.ts";
 import { threadControls } from "./thread-controls.ts";
 import { inspectionResources } from "./inspection-resources.ts";
+import { launchAdmissionResources } from "./launch-admission-resources.ts";
 
 export const workbenchResources = {
   "zh-Hans": {
@@ -19,6 +20,7 @@ export const workbenchResources = {
     ...threadControls["zh-Hans"],
     ...inspectionResources["zh-Hans"],
     ...runReviewResources["zh-Hans"],
+    ...launchAdmissionResources["zh-Hans"],
     fastMode: "快速模式",
     runningThreads_other: "{{count}} 个线程运行中",
     preparingThreads_other: "{{count}} 个任务准备中",
@@ -264,6 +266,7 @@ export const workbenchResources = {
     ...threadControls["en"],
     ...inspectionResources.en,
     ...runReviewResources.en,
+    ...launchAdmissionResources.en,
     fastMode: "Fast mode",
     runningThreads_other: "{{count}} running threads",
     runningThreads_one: "{{count}} running thread",

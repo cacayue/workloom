@@ -81,38 +81,63 @@ function refreshedAuth(auth: ServerProviderAuth, previous: ServerProviderAuth) {
     return auth;
 }
 
-export function makeManagedProviderSnapshot(initial: ServerProvider, background: Effect.Effect<boolean>, probe: Effect.Effect<ServerProvider>): Effect.Effect<ManagedServerProvider, never, Scope.Scope> {
+type SnapshotPublication = ServerProvider | ((current: ServerProvider) => ServerProvider);
+
+export function makeManagedProviderSnapshot(
+    initial: ServerProvider,
+    background: Effect.Effect<boolean>,
+    probe: Effect.Effect<SnapshotPublication>,
+    options?: {
+        readonly firstCheck?: (refresh: Effect.Effect<ServerProvider>) => Effect.Effect<ServerProvider>;
+        readonly probeKey?: Effect.Effect<string | boolean | undefined>;
+    },
+): Effect.Effect<ManagedServerProvider, never, Scope.Scope> {
     return Effect.gen(function* () {
         const snapshotRef = yield* SubscriptionRef.make(initial);
-        // A refresh must observe a probe started after the call; interrupted probes never publish a generation.
+        // A refresh may share a generation only if it started after that refresh was requested.
         let started = 0;
         let generation = 0;
+        let publishedKey: string | boolean | undefined;
+        let refreshing = 0;
+        let epoch = 0;
+        let interrupted = false;
         const pending = yield* Ref.make(initial.enabled);
         const lock = Semaphore.makeUnsafe(1);
         const closed = yield* Deferred.make<void>();
         yield* Effect.addFinalizer(() => Deferred.succeed(closed, undefined));
-        const refresh = Effect.gen(function* () {
+        const refresh = Effect.suspend(() => {
+            if (!initial.enabled) return SubscriptionRef.get(snapshotRef);
             const target = started + 1;
-            return yield* lock.withPermit(Effect.gen(function* () {
-                if (!initial.enabled || generation >= target) return yield* SubscriptionRef.get(snapshotRef);
-                const ticket = ++started;
-                const next = yield* probe;
-                const result = yield* SubscriptionRef.updateAndGet(snapshotRef, current => ({
-                    ...next, auth: refreshedAuth(next.auth, current.auth),
-                    ...(current.usageLimits && next.auth.status === "authenticated" &&
-                        current.auth.status === "authenticated" && next.auth.type === current.auth.type &&
-                        next.auth.email === current.auth.email &&
-                        (!next.usageLimits || current.usageLimits.checkedAt > next.usageLimits.checkedAt) &&
-                        { usageLimits: current.usageLimits }),
-                }));
-                generation = ticket;
-                yield* Ref.set(pending, false);
-                return result;
-            }));
+            return Effect.acquireUseRelease(
+                Effect.sync(() => { refreshing++; }),
+                () => lock.withPermit(Effect.gen(function* () {
+                    const key = options?.probeKey ? yield* options.probeKey : undefined;
+                    if (generation >= target && publishedKey === key) return yield* SubscriptionRef.get(snapshotRef);
+                    const ticket = ++started;
+                    const publication = yield* probe;
+                    const result = yield* SubscriptionRef.updateAndGet(snapshotRef, current => {
+                        const next = typeof publication === "function" ? publication(current) : publication;
+                        return {
+                            ...next, auth: refreshedAuth(next.auth, current.auth),
+                            ...(current.usageLimits && next.auth.status === "authenticated" &&
+                                current.auth.status === "authenticated" && next.auth.type === current.auth.type &&
+                                next.auth.email === current.auth.email &&
+                                (!next.usageLimits || current.usageLimits.checkedAt > next.usageLimits.checkedAt) &&
+                                { usageLimits: current.usageLimits }),
+                        };
+                    });
+                    publishedKey = key;
+                    generation = ticket;
+                    yield* Ref.set(pending, false);
+                    return result;
+                }).pipe(Effect.onExit(exit => Effect.sync(() => { interrupted = exit._tag === "Failure"; })))),
+                () => Effect.sync(() => { refreshing--; epoch++; }),
+            );
         });
-        const ensureFirstCheck = yield* Effect.cached(refresh);
+        const ensureFirstCheck = yield* Effect.cached(options?.firstCheck ? options.firstCheck(refresh) : refresh);
         if (initial.enabled && (yield* background)) yield* Effect.forkScoped(ensureFirstCheck);
         return { getSnapshot: SubscriptionRef.get(snapshotRef), refresh, ensureFirstCheck,
+            refreshEpoch: () => refreshing || interrupted ? undefined : epoch,
             isAwaitingFirstCheck: Ref.get(pending),
             streamChanges: SubscriptionRef.changes(snapshotRef).pipe(Stream.interruptWhen(Deferred.await(closed))),
             applyUsageLimits: update => applyUsageLimits(snapshotRef, update),

@@ -18,7 +18,7 @@ Codex 工作区菜单按当前目录请求 `skills/list`，保留同名技能的
 
 ## 拥有的状态与唯一写入入口
 
-实例注册表和首次探测任务由 [makeProviderRegistry](provider-registry.ts) 在装配时建立。Codex 的模型与可用性快照由 [refreshSnapshot](codex/codex-driver.ts) 刷新。对话正文由 Provider 原生会话持久化；此目录不另建聊天库。
+实例注册表和首次探测任务由 [makeProviderRegistry](provider-registry.ts) 在装配时建立。Codex 的模型与可用性快照由 [托管探测](codex/_internal/managed-snapshot.ts) 刷新。对话正文由 Provider 原生会话持久化；此目录不另建聊天库。
 
 ## 依赖方向与外部契约
 
@@ -26,7 +26,9 @@ Codex 工作区菜单按当前目录请求 `skills/list`，保留同名技能的
 
 历史阅读按已绑定、启用的实例走只读入口，与执行选型分离。Codex 向原生 App Server 请求 `thread/read` 并核对线程 ID；相同实例、目录和可执行身份的首检与历史可共享正在建立的只读连接，启动执行会话仍走独占路径。Pi 在核对原生会话 ID 与目录后用只读 RPC 取 `get_entries`。两者不等模型、账号、额度或 Skill 首检；缺失和原生 RPC 错误仍由线程读层报告。活动回合优先使用原执行会话的实时历史。
 
-[派发](../runtime/run-dispatch.ts)在打开执行会话前刷新目标实例，按固定模型、档位和交互方式复核；记录投递意图后、启动原生回合前再次核对适配器身份与当前快照，不再启动探测。刷新中、超时、中断或缺少模式声明时不使用旧目录放权。界面刷新结束后重新读取 Host 目录，不直接采用可能迟到的刷新回包。探测成功不代表账号可完成模型请求。
+[派发](../runtime/run-dispatch.ts)在打开执行会话前刷新目标实例，按固定模型、档位和交互方式复核；同实例、同目标的并发派发共享在途探测；管理刷新和不同目标不会复用该结果。准备阶段复用同一份适配器能力。记录投递意图后及提交原生请求前只复核该实例和探测版本；期间配置改变或开始刷新，本次标记未发送，不用旧目录授权，也不在意图之后重探。展示仍可读取已发布快照。探测成功不代表账号可完成模型请求。
+
+Codex 首检与派发探测只读取账号和模型，管理刷新仍查询额度并扫描用户技能；显式技能继续走工作区校验。观测用 Attempt 关联投递意图、派发耗时、原生启动通知（`provider/activity` 且 `reason=started`）和首段非空助手文本（`first_text`）。没有原生启动通知时不以 RPC 返回代替；Codex RPC 调试日志只记录方法、耗时和结果状态。
 
 [Pi](pi/models.ts)逐模型读取推理档位，设置后校验模型和档位。[Antigravity](antigravity/models.ts)对未探测选项标记 optionsPending。选择时通过 refresh-instance 的可选 model 字段在探测会话内切换并读回描述符，实际执行时再次核对。两者换选型重开会话。[Codex](codex/_internal/model-options.ts)从原生模型描述生成选项，按回合编码；策略变化仍须重新建立会话。
 

@@ -181,6 +181,7 @@ export function antigravityDriver(
             instanceId,
           }),
           probe,
+          { probeKey: probeModel },
         );
         return {
           instanceId,

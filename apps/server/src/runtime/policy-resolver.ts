@@ -33,6 +33,10 @@ function assertRuntimeModeWithin(mode: RuntimeMode, ceiling: RuntimeMode | undef
 
 const DEFAULT_MODE_OPTION_IDS = new Set(["session_mode", "mode", "acp_session_mode"]);
 
+export function runtimeModeOverride(options: ModelSelection["options"], modeOptionIds?: readonly string[]) {
+  return options?.find(option => DEFAULT_MODE_OPTION_IDS.has(option.id) || modeOptionIds?.includes(option.id));
+}
+
 export function resolveRuntimePolicy(input: {
   readonly mode: "delegation" | "thread";
   readonly inheritedMode: RuntimeMode;
@@ -61,7 +65,7 @@ export function resolveRuntimePolicy(input: {
   if (!runtimeMode || !modes.includes(runtimeMode))
     throw new DelegationScopeError(`Runtime mode '${desired}' is not enforceable within '${ceiling ?? "workspace policy"}'`, ceiling);
 
-  const modeOverride = selectedOptions?.find(option => DEFAULT_MODE_OPTION_IDS.has(option.id) || modeOptionIds?.includes(option.id));
+  const modeOverride = runtimeModeOverride(selectedOptions, modeOptionIds);
   if (modeOverride) throw new DelegationScopeError(`Model option '${modeOverride.id}' cannot override runtime permissions`, ceiling);
 
   const max = mode === "delegation" ? runtimeMode : ceiling;
