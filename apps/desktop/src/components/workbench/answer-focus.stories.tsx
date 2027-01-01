@@ -23,7 +23,6 @@ const meta = {
       replyText: reply,
       exchange: { prompt: firstPrompt, followUp: nextPrompt, answer: scene === "failed" ? partialReply :
         "**凭证与规则一致。** 已核对导出索引，处理中和已退款金额分列记录，没有重复扣减。" },
-      plan: [{ step: "核对入账凭证", status: "completed" }, { step: "检查导出索引", status: "inProgress" }],
     });
   },
 } satisfies Meta<typeof StoryWorkspace>;

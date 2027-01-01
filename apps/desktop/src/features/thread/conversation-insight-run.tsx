@@ -19,6 +19,8 @@ import {
 import { InsightDetailRow, InsightDetailScope } from "./insight-detail-popover";
 import { activityGroups, actionLabel } from "./review-actions";
 import { AttemptUsageValues, InsightReadStatus, InsightReplyExcerpt } from "./run-insight-readings";
+import { AttemptPlanHistory } from "./task-progress/attempt-plan-history";
+import { deriveAttemptRunStatus, type HistoryAttemptRecord } from "./task-progress/derive-task-progress";
 import { clock, facts } from "./run-evidence";
 import { runCaption, type ReviewActivity, type ReviewExecution } from "./run-review-model";
 import { useRunReviewPage, type ReviewPageReader } from "./use-run-review-page";
@@ -189,6 +191,15 @@ export function ConversationInsightRun({ execution, title, model, reader, owner,
   const recorded = new Set(activity.flatMap(item => "request" in item ? [item.request.id] : []));
   const members = execution.members.filter(member => member.parentRunId === run.id);
   const attempts = execution.attempts.filter(item => item.dispatch.kind === "possiblyDelivered").map(item => item.id);
+  const historyAttempts = useMemo<HistoryAttemptRecord[]>(() =>
+    execution.attempts.map((attempt, index) => ({
+      id: attempt.id,
+      labelIndex: index + 1,
+      runStatus: deriveAttemptRunStatus(run, attempt),
+      snapshot: execution.plansByAttempt?.[attempt.id],
+    })),
+  [execution.attempts, execution.plansByAttempt, run]);
+  const hasAnyAttemptPlan = historyAttempts.some(item => (item.snapshot?.plan.length ?? 0) > 0);
   const { head } = reader;
   const handoff = page && facts(page, "continuity").find(item => item.run_id === run.id && item.marker_kind === "context_handoff");
   const compacted = page && facts(page, "continuity").some(item =>
@@ -242,6 +253,18 @@ export function ConversationInsightRun({ execution, title, model, reader, owner,
         showCounts={false}
         className="border-b border-hairline pb-4"
       />
+    )}
+    {hasAnyAttemptPlan && (
+      <section className="space-y-2 border-b border-hairline pb-4" aria-label={t("taskPlanHistoryTitle")}>
+        <h3 className="text-section">{t("taskPlanTitle")}</h3>
+        <AttemptPlanHistory
+          key={historyAttempts.map(item => item.id).join(",")}
+          attempts={historyAttempts}
+          showTabs={historyAttempts.length > 1}
+          showMeta={historyAttempts.length > 1}
+          showEmptyWhenSingle={false}
+        />
+      </section>
     )}
     <InsightDetailScope visible={visible}>
       <section aria-labelledby={trace} className="space-y-1">

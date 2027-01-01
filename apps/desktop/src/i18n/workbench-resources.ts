@@ -1,4 +1,5 @@
 import { jobResources } from "./background-job-resources.ts";
+import { taskProgressResources } from "./task-progress-resources.ts";
 import { runReviewResources } from "./run-review-resources.ts";
 import { boardResources } from "./board-resources.ts";
 import { delegationResources } from "./delegation-resources.ts";
@@ -11,6 +12,7 @@ import { inspectionResources } from "./inspection-resources.ts";
 export const workbenchResources = {
   "zh-Hans": {
     ...jobResources["zh-Hans"],
+    ...taskProgressResources["zh-Hans"],
     ...boardResources["zh-Hans"],
     ...delegationResources["zh-Hans"],
     ...executionPresetResources["zh-Hans"],
@@ -255,6 +257,7 @@ export const workbenchResources = {
   },
   "en": {
     ...jobResources.en,
+    ...taskProgressResources.en,
     ...boardResources.en,
     ...delegationResources.en,
     ...executionPresetResources.en,

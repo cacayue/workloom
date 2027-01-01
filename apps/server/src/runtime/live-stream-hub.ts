@@ -1,4 +1,4 @@
-import type { SessionNotice, ThreadLivePhase, ThreadLiveSnapshot, ThreadLiveStreamEvent } from "@workloom/contracts";
+import type { AttemptPlanSnapshot, SessionNotice, ThreadLivePhase, ThreadLiveSnapshot, ThreadLiveStreamEvent } from "@workloom/contracts";
 import type { ProviderSessionEvent } from "@workloom/provider-core";
 
 type Owner = Pick<ThreadLiveSnapshot, "threadId" | "runId" | "attemptId">;
@@ -83,19 +83,22 @@ export class LiveStreamHub {
     this.emit(input.threadId, { type: "live.snapshot", snapshot });
   }
 
-  onSessionEvent({ threadId, runId, attemptId, event, pendingRequests, planRevision }: Owner & {
-    event: ProviderSessionEvent; pendingRequests: ThreadLiveSnapshot["pendingRequests"]; planRevision?: number;
+  updatePlan(threadId: string, { runId, attemptId, plan, revision }: AttemptPlanSnapshot) {
+    const turn = this.turns.get(threadId);
+    if (!turn || turn.snapshot.attemptId !== attemptId || turn.snapshot.runId !== runId ||
+        revision <= (turn.snapshot.planRevision ?? 0)) return;
+    turn.snapshot = { ...turn.snapshot, plan, planRevision: revision };
+    this.emit(threadId, { type: "live.snapshot", snapshot: turn.snapshot });
+  }
+
+  onSessionEvent({ threadId, runId, attemptId, event, pendingRequests }: Owner & {
+    event: Exclude<ProviderSessionEvent, { type: "turn.plan" }>; pendingRequests: ThreadLiveSnapshot["pendingRequests"];
   }) {
     const turn = this.turns.get(threadId);
     if (!turn || turn.snapshot.attemptId !== attemptId || turn.snapshot.runId !== runId) return;
     const ids = { threadId, runId, attemptId };
     if (event.type === "runtime_request.updated") {
       this.updateRequests(ids, pendingRequests);
-      return;
-    }
-    if (event.type === "turn.plan") {
-      turn.snapshot = { ...turn.snapshot, plan: event.plan, ...(planRevision !== undefined && { planRevision }) };
-      this.emit(threadId, { type: "live.snapshot", snapshot: turn.snapshot });
       return;
     }
     const queue = (key: string, emit: () => void) => {

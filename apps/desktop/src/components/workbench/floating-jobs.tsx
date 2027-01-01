@@ -2,12 +2,15 @@ import { RevealJobs } from "@/features/thread/run-jobs";
 import { ConfirmDialog } from "@/components/ui/action-dialogs";
 import { resolveDelegationDisplayState } from "@/lib/delegation-format";
 import { representativeTaskForMember } from "@/features/thread/member-projection";
+import { deriveTaskProgress, type FloatingTaskProgress } from "@/features/thread/task-progress/derive-task-progress";
+import { useTaskProgressDisclosure } from "@/features/thread/task-progress/disclosure-store";
+import { OverviewPlanBadge, TaskPlanPanel } from "@/features/thread/task-progress/task-plan-panel";
 import { Popover } from "@base-ui/react/popover";
 import { Dialog } from "@/components/ui/dialog";
 import { MaterialPortal } from "@/components/ui/material-portal";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
 import { useTranslation } from "react-i18next";
-import { ChevronDown, PanelRightClose, Users, CircleAlert, CircleCheck, FileClock, LoaderCircle, Terminal, X } from "lucide-react";
+import { ChevronDown, Users, CircleAlert, CircleCheck, FileClock, LoaderCircle, Terminal, X } from "lucide-react";
 import { type ComponentProps, type ReactNode, useContext, useLayoutEffect, useRef, useState } from "react";
 import type { JobView, BackgroundJob as Job } from "@workloom/contracts";
 import { Button } from "@/components/ui/button";
@@ -25,32 +28,56 @@ type Props = Omit<ComponentProps<typeof WorkingBoardWorkbench>, "jobs" | "render
   snapshot?: ReactNode;
   live?: ReactNode;
   deleted?: boolean;
+  taskProgress?: FloatingTaskProgress | undefined;
 };
 const active = (job: Job) => ["ready", "running", "starting"].includes(job.status);
+const WIDE_BREAKPOINT_PX = 1040;
 
 export function FloatingJobs(props: Props) {
   return <ThreadJobs key={props.threadId} {...props} />;
 }
 
-function ThreadJobs({ selectedCrew, board, members = [], threadId, jobs, refresh, execute, snapshots, snapshot, live, deleted, renderConversation, ...workbench }: Props) {
+function ThreadJobs({ selectedCrew, board, members = [], threadId, jobs, refresh, execute, snapshots, snapshot, live, deleted, taskProgress, renderConversation, ...workbench }: Props) {
   const { t } = useTranslation("workbench");
   const labels = { completed: t("jobsCompleted"), ready: t("jobsReady"), running: t("jobsRunning"), failed: t("jobsFailed"), stopped: t("jobsStopped"), unknown: t("jobsUnknown"), starting: t("jobsStarting") };
   const [page, setPage] = useState<"log" | "live" | "snapshot" | null>(null);
   const [id, select] = useState("");
   const [confirmation, confirm] = useState<Action | null>(null);
   const root = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const [wide, setWide] = useState(false);
-  const [hidden, setHidden] = useState(false);
   const [open, setOpen] = useState(false);
   const [all, setAll] = useState(false);
   const [boardOpen, setBoardOpen] = useState(false);
   const openMember = useRef<((id: string) => void) | null>(null);
-  const pinned = wide && !hidden;
+
+  const projection = taskProgress
+    ? deriveTaskProgress({
+        runStatus: taskProgress.runStatus,
+        attemptId: taskProgress.attemptId,
+        snapshot: taskProgress.snapshot,
+        pendingRequests: taskProgress.pendingRequests,
+        waitingConfirmation: taskProgress.waitingConfirmation,
+        connected: taskProgress.connected,
+        holdingQueue: taskProgress.holdingQueue,
+        stopping: taskProgress.stopping,
+        members,
+        target: "current",
+      })
+    : undefined;
+  const hasCurrentPlan = Boolean(projection && projection.placement === "current" && projection.hasPlan);
+  const { overviewHidden, planOpen, setOverviewHidden, setPlanOpen } = useTaskProgressDisclosure({
+    threadId,
+    projection,
+    ready: taskProgress?.ready ?? true,
+  });
+
+  const pinned = wide && !overviewHidden;
   useLayoutEffect(() => {
     const node = root.current!;
-    const observer = new ResizeObserver(() => {
-      setWide(node.clientWidth >= 1120);
-    });
+    const sync = () => setWide(node.clientWidth >= WIDE_BREAKPOINT_PX);
+    sync();
+    const observer = new ResizeObserver(sync);
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
@@ -100,17 +127,51 @@ function ThreadJobs({ selectedCrew, board, members = [], threadId, jobs, refresh
     return [{ member, task, state, pending }];
   }).sort((a, b) => Number(b.pending) - Number(a.pending));
   const waiting = people.filter(item => item.pending).length;
-  const alert = [jobs === "error" ? t("jobsError") : issues.length ? t("overviewIssues", { count: issues.length }) : "", waiting ? t("overviewWaiting", { count: waiting }) : ""].filter(Boolean).join(" · ");
+  const jobIssueCount = jobs === "error" ? 1 : issues.length;
   const [folded, fold] = useState<readonly string[]>([]);
   const reveal = useContext(RevealJobs);
   const [handled, setHandled] = useState<typeof reveal>(null);
   if (reveal?.threadId === threadId && handled !== reveal) {
     setHandled(reveal);
-    setHidden(false);
+    setOverviewHidden(false, true);
     setOpen(!wide);
     setAll(true);
     fold(folded.filter(title => title !== t("jobsTitle")));
   }
+  const crew = selectedCrew?.value.selectedPresetIds.length ? selectedCrew : undefined;
+  const hasContent = !!(hasCurrentPlan || all || crew || rows.length || typeof jobs === "string" || note || people.length || (board && typeof board.view === "string"));
+  const persistent = pinned && hasContent;
+  const popupOpen = open && !persistent && hasContent;
+
+  // Escape closes the pinned wide rail and restores focus to the same top-right trigger.
+  useLayoutEffect(() => {
+    if (!persistent) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.key !== "Escape" || page !== null || confirmation !== null || boardOpen) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('input, textarea, [contenteditable="true"], [role="dialog"], [role="listbox"], [role="menu"]')) return;
+      event.preventDefault();
+      setOverviewHidden(true, true);
+      triggerRef.current?.focus({ preventScroll: true });
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [persistent, page, confirmation, boardOpen, setOverviewHidden]);
+
+  function locateRequest() {
+    if (!wide) setOpen(false);
+    requestAnimationFrame(() => {
+      const container = root.current;
+      if (!container) return;
+      const target =
+        container.querySelector<HTMLElement>("[data-runtime-request]") ??
+        container.querySelector<HTMLElement>("[data-pending-approval-dock]");
+      if (!target) return;
+      target.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      target.focus({ preventScroll: true });
+    });
+  }
+
   function section(title: string, info: string, content: ReactNode) {
     const collapsed = folded.includes(title);
     return <section className="p-3">
@@ -122,8 +183,16 @@ function ThreadJobs({ selectedCrew, board, members = [], threadId, jobs, refresh
       {!collapsed && <div className="mt-2">{content}</div>}
     </section>;
   }
-  const crew = selectedCrew?.value.selectedPresetIds.length ? selectedCrew : undefined;
   const summary = <div className="divide-y divide-hairline text-[13px]">
+    {hasCurrentPlan && projection && (
+      <TaskPlanPanel
+        variant="overview"
+        projection={projection}
+        open={planOpen}
+        onOpenChange={setPlanOpen}
+        onLocateRequest={taskProgress?.pendingRequests?.length ? locateRequest : undefined}
+      />
+    )}
     {crew && <SelectedCrewCard compact {...crew} />}
     {(all || rows.length > 0 || typeof jobs === "string") && section(t("jobsTitle"), [issues.length ? t("overviewIssues", { count: issues.length }) : "", count ? t("overviewRunning", { count }) : ""].filter(Boolean).join(" · "), <>
       {jobs === "loading" ? <output>{t("jobsLoading")}</output> : jobs === "error" ?
@@ -160,22 +229,51 @@ function ThreadJobs({ selectedCrew, board, members = [], threadId, jobs, refresh
     setError(false);
     confirm(null);
   }
-  const hasContent = !!(all || crew || rows.length || typeof jobs === "string" || note || people.length || (board && typeof board.view === "string"));
-  const persistent = pinned && hasContent;
+  const triggerNode = (
+    <Button
+      ref={triggerRef}
+      size="sm"
+      variant="secondary"
+      data-overview-trigger=""
+      aria-controls={`overview-box-${threadId}`}
+      aria-expanded={wide ? persistent : popupOpen}
+      onClick={() => {
+        if (wide) {
+          setOverviewHidden(!overviewHidden, true);
+          setOpen(false);
+        } else {
+          setOpen(!open);
+        }
+      }}
+      className="h-[30px] shrink-0 gap-1.5 rounded-[7px] border-transparent bg-subtle px-2.5 text-[13px] font-medium text-primary hover:bg-hover"
+    >
+      <span>{t("overviewTitle")}</span>
+      {projection ? (
+        <OverviewPlanBadge projection={projection} jobIssueCount={jobIssueCount} />
+      ) : jobIssueCount > 0 ? (
+        <span data-plan-alert="" className="text-[13px] font-medium leading-none text-danger">
+          {jobs === "error" ? t("jobsError") : t("overviewIssues", { count: issues.length })}
+        </span>
+      ) : null}
+      {waiting > 0 && jobIssueCount === 0 && !projection?.priorityAlertKind && (
+        <span className="text-[13px] font-medium leading-none text-amber">
+          {t("overviewWaiting", { count: waiting })}
+        </span>
+      )}
+    </Button>
+  );
   return <div ref={root} className={"relative flex min-w-0 flex-col bg-canvas text-primary " + (workbench.fullViewport ? "h-dvh" : "h-full")}>
-    <Popover.Root open={open && !persistent} onOpenChange={next => {
+    <Popover.Root open={popupOpen} onOpenChange={next => {
       if (!busy && !confirmation && !page && !boardOpen) setOpen(next);
     }}>
       {(hasContent || workbench.showHeader) && <header className="flex h-10 shrink-0 items-center justify-end gap-2 border-b border-hairline px-3 text-sm">
         {!workbench.titleInBar && <h1 className="min-w-0 flex-1 truncate">{workbench.title}</h1>}
-        {persistent ? <Button size="iconSm" aria-label={t("overviewCollapse")} onClick={() => setHidden(true)}><PanelRightClose /></Button> :
-          hasContent && (wide ? <Button onClick={() => { setHidden(false); setOpen(false); }}>{t("overviewTitle")} {alert}</Button> :
-          <Popover.Trigger render={<Button />}>{t("overviewTitle")} {alert}</Popover.Trigger>)}
+        {hasContent && (wide ? triggerNode : <Popover.Trigger render={triggerNode} />)}
       </header>}
-      {persistent && <aside aria-label={t("overviewTitle")} className={popoverSurfaceClass("absolute right-3 top-13 z-10 max-h-[calc(100%-64px)] w-[280px] overflow-y-auto rounded-2xl")}>{summary}</aside>}
+      {persistent && <aside id={`overview-box-${threadId}`} aria-label={t("taskPlanOverviewAria")} className={popoverSurfaceClass("absolute right-3 top-13 z-10 max-h-[calc(100%-64px)] w-[280px] overflow-y-auto rounded-[16px]")}>{summary}</aside>}
       <MaterialPortal as={Popover.Portal}>
         <Popover.Positioner align="end" sideOffset={6} collisionPadding={8} className="z-20">
-          <Popover.Popup aria-label={t("overviewTitle")} className={popoverSurfaceClass("max-h-[min(75dvh,var(--available-height))] w-[min(340px,94vw)] overflow-auto rounded-xl")}>{summary}</Popover.Popup>
+          <Popover.Popup id={`overview-box-${threadId}`} aria-label={t("taskPlanOverviewAria")} className={popoverSurfaceClass("max-h-[min(75dvh,var(--available-height))] w-[min(340px,calc(100vw-16px))] overflow-auto rounded-[16px]")}>{summary}</Popover.Popup>
         </Popover.Positioner>
       </MaterialPortal>
       {board && <Dialog keepMounted size="lg" chrome="inspection" title={t("boardTitle")} open={boardOpen} onOpenChange={setBoardOpen}>
@@ -218,7 +316,7 @@ function ThreadJobs({ selectedCrew, board, members = [], threadId, jobs, refresh
       {(tasks.length > 0 || typeof jobs === "string" || !!snapshot) && <div className="flex flex-wrap items-center gap-2 p-3">
         <Terminal className="size-4" /><span className="min-w-0 flex-1 break-words">{tasks.length > 1 ? t("jobsTitle") + " · " + tasks.length : tasks[0]?.name ?? t("jobsTitle")}</span>
         {tasks.length === 1 && <span className="text-xs text-secondary">{labels[tasks[0]!.status]}</span>}
-        {wide ? <Button onClick={() => { setHidden(false); fold([]); setAll(true); }}>{t("jobsView")}</Button> :
+        {wide ? <Button onClick={() => { setOverviewHidden(false, true); fold([]); setAll(true); }}>{t("jobsView")}</Button> :
           <Popover.Trigger onClick={() => { fold([]); setAll(true); }} render={<Button />}>{t("jobsView")}</Popover.Trigger>}
         {tasks.map(job => job.status === "ready" && <span key={job.id}>{launch(job, t("jobsLaunch"))}</span>)}
       </div>}

@@ -66,7 +66,7 @@ export type MemberReadingV2 = {
 };
 
 type LiveProgressData = {
-  phase: "running" | "finalizing";
+  phase: "running";
   activity: string;
   plan: LivePlan;
   startedAt: string;
@@ -266,7 +266,7 @@ function LivePlanProgress({ progress }: { progress: LiveProgressData }) {
   const [expanded, setExpanded] = useState(false);
   const current = progress.plan.find((item) => item.status === "inProgress");
   const done = progress.plan.filter((item) => item.status === "completed").length;
-  const label = progress.phase === "running" && current ? `正在${current.step}` : progress.activity;
+  const label = current ? `正在${current.step}` : progress.activity;
 
   return (
     <div className="mt-3" data-live-progress="">

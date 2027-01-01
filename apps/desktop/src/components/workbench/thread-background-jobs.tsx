@@ -6,8 +6,13 @@ import { RunJobs } from "@/features/thread/run-jobs";
 import { FloatingJobs } from "./floating-jobs";
 import type { WorkingBoardWorkbench } from "./working-board";
 
-export function ThreadBackgroundJobs({ threadId, enabled, running, renderParent, ...shell }:
-  ComponentProps<typeof WorkingBoardWorkbench> & { threadId: string; enabled: boolean; running: boolean }) {
+export function ThreadBackgroundJobs({ threadId, enabled, running, taskProgress, renderParent, ...shell }:
+  ComponentProps<typeof WorkingBoardWorkbench> & {
+    threadId: string;
+    enabled: boolean;
+    running: boolean;
+    taskProgress?: ComponentProps<typeof FloatingJobs>["taskProgress"];
+  }) {
   const reveal = useContext(RevealJobs);
   const client = useQueryClient();
   const queryKey = ["background-jobs", threadId];
@@ -18,7 +23,7 @@ export function ThreadBackgroundJobs({ threadId, enabled, running, renderParent,
       ["ready", "running", "starting"].includes(job.status)) ? 2000 : 15000,
   });
   const data = enabled && !query.isError ? query.data : undefined;
-  return <FloatingJobs {...shell} threadId={threadId}
+  return <FloatingJobs {...shell} threadId={threadId} taskProgress={taskProgress}
     jobs={data?.jobs ?? (enabled && query.isError ? "error" : enabled && query.isPending && reveal?.threadId === threadId ? "loading" : [])}
     snapshots={data?.snapshots ?? []}
     refresh={() => void query.refetch()}

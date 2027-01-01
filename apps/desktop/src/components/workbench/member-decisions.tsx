@@ -1,3 +1,4 @@
+import type { FloatingTaskProgress } from "@/features/thread/task-progress/derive-task-progress";
 import { ThreadBackgroundJobs } from "./thread-background-jobs";
 import { taskSourceLabel } from "@/features/thread/member-projection";
 import { sameDelegationBinding } from "@/lib/delegation-binding";
@@ -60,6 +61,7 @@ export interface DecisionProps extends Omit<DelegationWorkbenchProps, "renderPar
   state: "ready" | "loading" | "error" | "revoked";
   offline?: boolean | undefined;
   background?: { enabled: boolean; running: boolean };
+  taskProgress?: FloatingTaskProgress | undefined;
   workingBoard?: React.ComponentProps<typeof WorkingBoardWorkbench>["board"];
   parentReady?: boolean;
   memberReady?: boolean;
@@ -112,7 +114,7 @@ function Workspace(props: WorkspaceProps) {
   }, [isOffline]);
 
   if (props.state === "draft") return <WorkingBoardWorkbench {...props.draft} />;
-  const { workingBoard, background, parentReady = true, memberReady = true, parentId, parentRequests, parentDecisions, parentReviews,
+  const { workingBoard, background, taskProgress, parentReady = true, memberReady = true, parentId, parentRequests, parentDecisions, parentReviews,
     tasks, respond, state: _state, offline: _offline, retry, onDenied, readCurrent, renderParent, ...shell } = props;
   const ordered = tasks.filter(task => task.parentThreadId === parentId)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
@@ -525,6 +527,6 @@ function Workspace(props: WorkspaceProps) {
     },
     renderParent: (lead, inspect) => renderParent(lead, inspect, requests),
   };
-  if (background) return <ThreadBackgroundJobs {...workbench} {...background} threadId={parentId} board={workingBoard} />;
+  if (background) return <ThreadBackgroundJobs {...workbench} {...background} threadId={parentId} board={workingBoard} taskProgress={taskProgress} />;
   return workingBoard ? <WorkingBoardWorkbench {...workbench} board={workingBoard} /> : <DelegationWorkbench {...workbench} />;
 }

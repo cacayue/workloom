@@ -6,7 +6,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 import {
   threadLiveStreamEventSchema,
-  livePlanSchema,
   threadsContract,
   type ThreadToolCall,
   runDiffSummarySchema,
@@ -243,7 +242,6 @@ function Demo({
   opened?: boolean;
   edge?: boolean;
 }) {
-  const [progress, progressTo] = useState(1);
   const [loading, load] = useState(false);
   const [late, arrive] = useState(false);
   const [phase, set] = useState(initial);
@@ -327,20 +325,6 @@ function Demo({
     <div className="flex h-dvh flex-col-reverse">
       <StreamReview
         concise={concise}
-        plan={livePlanSchema.parse(
-          !concise || loading || progress < 0
-            ? []
-            : [
-                {
-                  step: "核对计划文档",
-                  status: progress ? "completed" : "inProgress",
-                },
-                {
-                  step: "补齐索引和验收说明",
-                  status: progress ? "inProgress" : "pending",
-                },
-              ],
-        )}
         history={journal ? <PreviousTurn /> : undefined}
         approval={{
           ...approval,
@@ -404,11 +388,11 @@ function Demo({
                 : phase === "已完成"
                   ? calls
                   : [
-                      ...(progress !== 0 ? calls.slice(0, 3) : []),
+                      ...calls.slice(0, 3),
                       ...(phase === "运行中"
                         ? [
                             {
-                              ...calls[progress === 0 ? 0 : 7]!,
+                              ...calls[7]!,
                               status: "running" as const,
                               detail: {},
                             },
@@ -457,18 +441,6 @@ function Demo({
         />
         {concise ? (
           <>
-            {[0, 1, -1].map((n) => (
-              <button
-                key={n}
-                onClick={() => {
-                  progressTo(n);
-                  load(false);
-                  set("运行中");
-                }}
-              >
-                {n < 0 ? "无计划" : n + "/2"}
-              </button>
-            ))}
             <button
               onClick={() => {
                 load(false);

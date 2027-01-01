@@ -58,7 +58,7 @@ export function connect(input: Spawn) {
       .initialize({
         protocolVersion: 2,
         clientInfo: { name: "workloom", version: "1.0" },
-        clientCapabilities: { session: { compaction: {} } },
+        clientCapabilities: { session: { compaction: {} }, plan: {} },
       })
       .pipe(
         Effect.timeout("20 seconds"),

@@ -45,7 +45,7 @@ type StopRequestState = {
   phase: "waiting" | "timeout";
 };
 
-function isAttemptCancelPending(snapshot: ReturnType<typeof useThreadStream>["snapshot"], runId: string) {
+export function isAttemptCancelPending(snapshot: ReturnType<typeof useThreadStream>["snapshot"], runId: string) {
   return !!snapshot?.attempts.some(attempt =>
     attempt.runId === runId && (attempt.cancellation?.delivery === "pending" || attempt.cancellation?.delivery === "acknowledged"));
 }

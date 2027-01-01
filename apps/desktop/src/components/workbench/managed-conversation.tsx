@@ -11,6 +11,9 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Banner } from "@/components/ui/banner";
 import { Conversation, type ConversationExecutionContext } from "@/features/thread/Threads";
+import { heldRunId } from "@/lib/thread-status";
+import { selectCurrentTaskPlanSnapshot, type FloatingTaskProgress } from "@/features/thread/task-progress/derive-task-progress";
+import { isAttemptCancelPending } from "@/features/thread/use-conversation-controller";
 import { presetsApi, threads } from "@/features/thread/api";
 import {
   appendExecutionMentionChips,
@@ -578,10 +581,44 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
       if (!isAccessDenied(error)) setFailure(message(error));
     }
   }
+  const activeRun = parent?.thread.activeRun;
+  const liveForThread = stream.live?.threadId === threadId ? stream.live : null;
+  const liveMatchesActive = liveForThread
+    ? activeRun
+      ? liveForThread.runId === activeRun.runId
+      : !parent?.runs.some(run => run.id === liveForThread.runId && "finishedAt" in run)
+    : false;
+  const activeRunId = activeRun?.runId ?? (liveMatchesActive ? liveForThread?.runId : undefined);
+  const activeRunRecord = activeRunId ? parent?.runs.find(run => run.id === activeRunId) : undefined;
+  const activeAttemptId =
+    (liveMatchesActive ? liveForThread?.attemptId : undefined) ??
+    (activeRunId ? parent?.attempts.filter(attempt => attempt.runId === activeRunId).at(-1)?.id : undefined);
+  const parentRequestsList = currentRequests(stream, current);
+  const activePlanSnapshot = selectCurrentTaskPlanSnapshot({
+    threadId,
+    runId: activeRunId,
+    attemptId: activeAttemptId,
+    live: liveMatchesActive ? liveForThread : null,
+    plansByAttempt: parent?.plansByAttempt,
+  });
+  const taskProgress: FloatingTaskProgress | undefined = activeRunId
+    ? {
+        runId: activeRunId,
+        attemptId: activeAttemptId,
+        runStatus: activeRunRecord ? activeRunRecord.status : activeRun?.status ?? "running",
+        snapshot: activePlanSnapshot,
+        pendingRequests: parentRequestsList,
+        connected: !props.model.hostOffline && !stream.error,
+        holdingQueue: heldRunId(current) === activeRunId,
+        stopping: isAttemptCancelPending(parent, activeRunId),
+        ready: stream.syncReady && (stream.live !== undefined || Boolean(stream.error)),
+      }
+    : undefined;
   const workbench: DecisionProps = {
     background: { enabled: active && !parentDenied && !!current && !current.archivedAt && !current.readOnly, running: !!parent?.thread.activeRun },
+    taskProgress,
     parentId: threadId,
-    parentRequests: currentRequests(stream, current),
+    parentRequests: parentRequestsList,
     parentDecisions: parent?.requestDecisions,
     parentReviews: parent?.requestReviews,
     parentReady: stream.requestsReady,

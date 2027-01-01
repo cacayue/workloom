@@ -138,24 +138,6 @@ export const ReclaimAfterDisconnect: Story = { args: conversation, parameters: {
 } };
 
 
-export const LiveTaskProgress: Story = {
-  args: conversation,
-  parameters: { scene: "conversation", fixture: {
-    history: true, providers: providersByState, attempts: [historyAttempts],
-    plan: [
-      { step: "核对退款上限", status: "completed" },
-      { step: "检查导出凭证", status: "inProgress" },
-    ],
-  } },
-};
-
 export const StatusRunning: Story = { args: conversation, parameters: { scene: "conversation", fixture: { liveClock: true } } };
-export const StatusPlan: Story = { args: conversation, parameters: { scene: "conversation", fixture: {
-  liveClock: true, attempts: [historyAttempts],
-  plan: [
-    { step: "核对退款上限", status: "completed" },
-    { step: "检查导出凭证", status: "inProgress" },
-  ],
-} } };
 export const StatusPreparing: Story = { args: conversation, parameters: { scene: "sidebar", fixture: { queuedRun: true, liveClock: true } } };
 export const StatusApproval: Story = { args: conversation, parameters: { scene: "approval", fixture: { liveClock: true } } };

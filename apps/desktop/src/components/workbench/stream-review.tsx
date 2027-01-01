@@ -1,4 +1,4 @@
-import { LiveTask, UserProgress } from "@/features/thread/latest-process";
+import { UserProgress } from "@/features/thread/latest-process";
 import { Collapsible } from "@base-ui/react/collapsible";
 import { CollapsiblePanel } from "@/components/ui/collapsible-panel";
 import { TurnStats } from "./change-review";
@@ -12,7 +12,7 @@ import {
 import { ReviewCalls } from "./review-calls";
 
 import { useRef, useState, useLayoutEffect } from "react";
-import type { LivePlan, PendingRequest, ThreadToolCall } from "@workloom/contracts";
+import type { PendingRequest, ThreadToolCall } from "@workloom/contracts";
 import { Button } from "@/components/ui/button";
 import { TurnDiffTreeCard } from "@/features/thread/turn-diff-tree-card";
 import { Inspector, type ReviewScope } from "./stream-review-inspector";
@@ -28,7 +28,6 @@ export type Phase =
   | "已停止";
 type ActiveTab = number | { thread: string; report: boolean };
 interface Props {
-  plan?: LivePlan;
   concise?: boolean;
   members: readonly ReviewMember[];
   approval: PendingRequest;
@@ -58,7 +57,6 @@ export function StreamReview({
   phase,
   elapsed,
   onAction,
-  plan,
   concise = false,
   open = false,
 }: Props) {
@@ -257,13 +255,6 @@ export function StreamReview({
               />
             )}
             {answered && <ReviewText text={last} />}
-            {concise && phase === "运行中" && (
-              <LiveTask
-                plan={plan}
-                calls={calls}
-                stop={() => onAction("停止")}
-              />
-            )}
             {phase === "连接中断" && (
               <output className="block text-sm text-secondary">
                 尚未收到后续进度，已保留当前记录。{" "}
