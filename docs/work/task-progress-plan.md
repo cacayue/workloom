@@ -2,6 +2,7 @@
 milestone: M1.11
 feature: foundation
 status: done
+ref: https://github.com/cacayue/workloom/issues/887
 ---
 
 # [Docs] 会话任务进度统一重构规划
