@@ -2,6 +2,7 @@
 milestone: M1.11
 feature: foundation
 status: verifying
+ref: https://github.com/cacayue/workloom/issues/879
 ---
 
 # [Docs] 父子代理运行权限与统一菜单重构规划

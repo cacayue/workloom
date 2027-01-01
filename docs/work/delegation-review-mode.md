@@ -2,6 +2,7 @@
 milestone: M1.11
 feature: foundation
 status: verifying
+ref: https://github.com/cacayue/workloom/issues/878
 ---
 
 # 普通评审优先只读，不支持时按授权使用逐次审批
