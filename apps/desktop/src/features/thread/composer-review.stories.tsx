@@ -3,11 +3,9 @@ import type { JSONContent } from "@tiptap/core";
 import { executionTargetKey, promptFragmentsSchema, serializePromptFragments } from "@workloom/contracts";
 import { StoryWorkspace } from "@/stories/workbench/story-workspace";
 import { storyTransport } from "@/stories/workbench/story-transport";
-import { LegacyComposerMode } from "./inline-reference-chip";
 import { serializeComposerDocText } from "./composer-ergonomics";
 import { project } from "@/stories/workbench/story-data";
 import { useDraftStore, updateThreadInput } from "./draft-store";
-import "./composer-review.story.css";
 
 const meta = {
   title: "Design-Only/Composer Review", component: StoryWorkspace,
@@ -26,9 +24,6 @@ const meta = {
     } else if (chipDoc) updateThreadInput("refund", () => ({ chipDoc, prompt: serializeComposerDocText(chipDoc) }));
     return cleanup;
   },
-  render: (args, { parameters }) => parameters.original ?
-    <LegacyComposerMode.Provider value={true}><div data-composer-original="" className="h-full"><StoryWorkspace {...args} /></div></LegacyComposerMode.Provider> :
-    <StoryWorkspace {...args} />,
   args: { path: "/?threadId=refund" },
 } satisfies Meta<typeof StoryWorkspace>;
 export default meta;
@@ -46,7 +41,6 @@ const mixed = doc(paragraph("请 ", chip("crew", "发布检查", "crew-release-c
   " 构建，参考 ", file, " 和 ", chip("file", "rules", "rules/"), "。由 ", chip("preset", "架构审校", "preset-arch-review"),
   " 与 ", chip("target", "Codex / GPT-5.4", executionTargetKey(selection), JSON.stringify(selection)), " 复核。"));
 const team = { team: true };
-export const Before: Story = { parameters: { original: true, document: mixed, fixture: team } };
 export const Empty: Story = { args: { path: "/" }, parameters: { scene: "draft" } };
 export const LongDraft: Story = { parameters: { document: doc(...Array.from({ length: 12 }, (_, i) => paragraph(
   "第 " + (i + 1) + " 条：核对 ", file, " 中的退款上限，保留凭证及原始金额。"))) } };

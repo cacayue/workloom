@@ -6,11 +6,11 @@ export type ComposerRunControl = {
   mode: "stop" | "resume";
   target: string;
   cancelHeld?: boolean;
-  manual?: "run" | "instruction";
   invoke: () => void;
 };
 
 export const STOP_COOLDOWN_MS = 500;
+export const STOP_TIMEOUT_MS = 10_000;
 
 // Resume can turn into Stop under the pointer before the second click lands.
 // Apply the existing interval to that hit area only, never to typing or keys.
@@ -37,13 +37,14 @@ export function useRunClickGuard() {
 }
 
 export function composerAction(s: {
-  runState: "running" | "queued" | undefined; stopping: boolean; cooldown: boolean;
+  runState: "running" | "queued" | undefined; stopping: boolean; cooldown: boolean; stopUnconfirmed?: boolean;
   blocked: boolean; editing: boolean; hasAttachments?: boolean; prompt: string; steerCompatible: boolean;
   preference: "steer" | "queue"; pausedQueue: boolean; interrupted: boolean; settled: boolean;
 }, inverted: boolean): ComposerPrimaryActionProps {
   const hasContent = !!s.prompt.trim() || !!s.hasAttachments;
-  if (s.runState === "queued" && !s.stopping && !s.editing) return { mode: "queued" };
+  if (s.runState === "queued" && !s.stopping && !s.editing && !s.stopUnconfirmed) return { mode: "queued" };
   if (s.stopping || s.cooldown) return { mode: "stop_cooldown", stopping: s.stopping };
+  if (s.stopUnconfirmed && s.runState) return { mode: "stop" };
   if (s.runState === "running" && !s.editing && (s.blocked || !hasContent)) return { mode: "stop" };
   if (s.blocked || (s.editing && !hasContent)) return { mode: "blocked" };
   if (s.editing) return { mode: "edit_save" };

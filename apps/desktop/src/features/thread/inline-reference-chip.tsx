@@ -29,9 +29,6 @@ export function isInlineReferenceKind(kind: unknown): kind is InlineReferenceKin
   return typeof kind === "string" && INLINE_REFERENCE_KINDS.has(kind);
 }
 
-/** Opt-out flag used only by Before baseline stories so formal UnifiedComposer stays clean. */
-export const LegacyComposerMode = createContext(false);
-
 export interface ReferenceDisplayMeta {
   readonly fileLabels: ReadonlyMap<string, string>;
   readonly skillDisambiguators: ReadonlyMap<string, string>;

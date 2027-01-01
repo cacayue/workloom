@@ -157,10 +157,8 @@ export function appendExecutionMentionChips(
     status?: "active" | "missing" | "forbidden" | "unavailable" | undefined;
     reason?: string | undefined;
   }[],
-  options?: { readonly trailingSpace?: boolean | undefined },
 ): { text: string; doc: JSONContent | undefined } {
   if (!chips.length) return { text, doc };
-  const trailingSpace = options?.trailingSpace !== false;
   const baseBlocks: JSONContent[] = doc?.content?.length
     ? structuredClone(doc.content)
     : text.split("\n").map(line => ({ type: "paragraph", content: line ? [{ type: "text", text: line }] : [] }));
@@ -175,7 +173,6 @@ export function appendExecutionMentionChips(
   for (const chip of chips) {
     if (existingKeys.has(`${chip.kind}:${chip.value}`)) continue;
     appended.push({ type: "composerChip", attrs: { status: "active", ...chip } });
-    if (trailingSpace) appended.push({ type: "text", text: " " });
   }
   if (!appended.length) return { text, doc };
   baseBlocks[0] = { ...first, content: [...appended, ...existing] };
@@ -263,28 +260,18 @@ export function replaceCrewExecutionChips(
     status?: "active" | "missing" | "forbidden" | "unavailable" | undefined;
     reason?: string | undefined;
   }[],
-  options?: { readonly trailingSpace?: boolean | undefined },
 ): { text: string; doc: JSONContent | undefined } {
-  const trailingSpace = options?.trailingSpace !== false;
   let currentDoc = doc;
   let currentText = text;
   if (removeKeys.size > 0 && currentDoc?.content?.length) {
     const nextBlocks = currentDoc.content.map(block => {
       const content = block.content ?? [];
-      const filtered: JSONContent[] = [];
-      for (let i = 0; i < content.length; i++) {
-        const node = content[i]!;
-        if (
-          node.type === "composerChip" &&
-          typeof node.attrs?.kind === "string" &&
-          typeof node.attrs?.value === "string" &&
-          removeKeys.has(`${node.attrs.kind}:${node.attrs.value}`)
-        ) {
-          if (trailingSpace && content[i + 1]?.type === "text" && content[i + 1]?.text === " ") i++;
-          continue;
-        }
-        filtered.push(node);
-      }
+      const filtered = content.filter(node =>
+        node.type !== "composerChip" ||
+        typeof node.attrs?.kind !== "string" ||
+        typeof node.attrs?.value !== "string" ||
+        !removeKeys.has(`${node.attrs.kind}:${node.attrs.value}`),
+      );
       return { ...block, content: filtered };
     });
     const hasChips = nextBlocks.some(b => b.content?.some(n => n.type === "composerChip"));
@@ -292,7 +279,7 @@ export function replaceCrewExecutionChips(
     currentText = serializeComposerDocText(prunedDoc);
     currentDoc = hasChips ? prunedDoc : undefined;
   }
-  return appendExecutionMentionChips(currentDoc, currentText, chips, options);
+  return appendExecutionMentionChips(currentDoc, currentText, chips);
 }
 
 export function removeExecutionMentionChip(

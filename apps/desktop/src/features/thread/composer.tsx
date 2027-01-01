@@ -42,14 +42,13 @@ import type {
   ComposerPresetMentionCandidate,
   ComposerSkillCandidate,
 } from "./composer-trigger";
-import { LegacyComposerMode } from "./inline-reference-chip";
 import { ReferenceScope } from "./reference-scope";
 import { filesQuery } from "./api";
 import { ComposerContextStrip, type ComposerContextStripProps } from "./composer-context-strip";
 import { ComposerControl, ComposerPopupContent } from "./composer-control";
 import { findReasoningDescriptor, resolveOptions, unsupportedOptions, formatOptionLabel, formatOptionValue, readyModels } from "./composer-options";
 import { useRunClickGuard, type ComposerRunControl } from "./composer-action";
-import { ComposerPrimaryAction, RunningDraftStop, type ComposerPrimaryActionProps } from "./composer-primary-action";
+import { ComposerPrimaryAction, type ComposerPrimaryActionProps } from "./composer-primary-action";
 import { restoreModelOptions, toggleFollowUp, useDraftStore } from "./draft-store";
 import { TiptapComposer, type ComposerFocusHandle, type ComposerSubmission, type TiptapComposerProps } from "./tiptap-composer";
 import { useAttachmentInput } from "./use-attachment-input";
@@ -553,11 +552,10 @@ export function ConnectedComposer({ draftSession, scopedApproval, previousMode, 
 
   const recoveryShown = !!recovery && (workspaceInvalid || keepWorkspaceRecovery || target.workspaceFailed);
   const sameWorkspaceFailure = (workspaceInvalid && !target.failed) || target.workspaceFailed;
-  const inlineActive = !useContext(LegacyComposerMode);
   const visibleReadFailure = (target.failed || target.paused) && !(sameWorkspaceFailure && (recoveryShown || workspaceInvalid || unconfirmed));
   const bannerReasons = sameWorkspaceFailure && (recoveryShown || workspaceInvalid || unconfirmed)
     ? target.referenceReasons
-    : inlineActive && target.fileStatus === "ready" && !visibleReadFailure && !sameWorkspaceFailure
+    : target.fileStatus === "ready" && !visibleReadFailure && !sameWorkspaceFailure
       ? [...target.workspaceReasons, ...target.readFailureReasons, ...target.uncoveredFileReasons, ...target.skillReasons, ...target.referenceReasons]
       : target.reasons;
   const referenceScopeKey = JSON.stringify([project?.id ?? "", thread?.worktreeId ?? null, cwd ?? "", historyKey ?? ""]);
@@ -587,7 +585,7 @@ export function ConnectedComposer({ draftSession, scopedApproval, previousMode, 
         }) : t("permissionUnavailable")}</output>
       )}
       {execution?.headerLead}
-      <ReferenceScope.Provider value={inlineActive ? {
+      <ReferenceScope.Provider value={{
         enabled: true,
         status: target.validationStatus,
         fileStatus: target.fileStatus,
@@ -599,11 +597,10 @@ export function ConnectedComposer({ draftSession, scopedApproval, previousMode, 
         scopeKey: referenceScopeKey,
         retrying: target.retrying,
         onRetry: () => { void target.retry(); },
-      } : null}>
+      }}>
       <UnifiedComposer
         configure={configure}
         teamPicker={execution?.teamPicker}
-        delivery={!primaryControl && runControl?.mode === "stop" ? <RunningDraftStop control={runControl} /> : undefined}
         inputFeedback={<>
           <output className="text-xs text-secondary empty:sr-only">
             {target.checking ? (blockedAttempt ? t("checkingInputsNotSent") :
@@ -679,7 +676,6 @@ export function UnifiedComposer({ editor, picker, primary, context, delivery, te
   inputFeedback?: ReactNode;
 }) {
   const { t } = useTranslation("workbench");
-  const legacyComposer = useContext(LegacyComposerMode);
   const editorDomRef = useRef<ComposerFocusHandle | null>(null);
   const resolvedEditorRef = editor.editorRef ?? editorDomRef;
   const resolvedReturnFocusTarget = picker.returnFocusTarget ?? (() => resolvedEditorRef.current);
@@ -726,7 +722,7 @@ export function UnifiedComposer({ editor, picker, primary, context, delivery, te
       }} />}
     <TiptapComposer {...editor}
       compact
-      inlineReferences={!legacyComposer}
+      inlineReferences
       editorRef={resolvedEditorRef}
       footerLeft={<>{teamPicker ?? teamButton}{inputFeedback}</>}
       footerRight={<>{delivery}{setup ? <ProviderSetup
