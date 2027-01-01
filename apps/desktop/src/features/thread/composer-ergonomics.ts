@@ -4,7 +4,9 @@ import type { EditorView } from "@tiptap/pm/view";
 import {
   delegationTargetSchema,
   extractExecutionRefsFromFragments,
+  promptFragmentSchema,
   serializePromptFragments,
+  type CitationFragment,
   type ExecutionMentionRef,
   type PromptFragment,
   type ThreadSnapshotWithHistory,
@@ -70,6 +72,73 @@ export function insertComposerChip(editor: Editor, trigger: ComposerTriggerMatch
   editor.view.dispatch(closeHistory(editor.state.tr));
 }
 
+export function docHasCitationBlock(doc?: JSONContent): boolean {
+  return Boolean(doc?.content?.some(block => block.type === "citationBlock"));
+}
+
+export function insertCitationBlock(
+  editor: Editor,
+  fragment: CitationFragment,
+  options?: { readonly focus?: boolean | undefined },
+): boolean {
+  if (editor.isDestroyed || !editor.isEditable) return false;
+  const node: JSONContent = {
+    type: "citationBlock",
+    attrs: {
+      id: fragment.id,
+      source: fragment.source,
+      excerpt: fragment.excerpt,
+      anchor: fragment.anchor,
+      note: fragment.note ?? null,
+    },
+  };
+  const { doc, selection } = editor.state;
+  const shouldFocus = options?.focus !== false;
+  const chain = editor.chain().command(({ tr }) => { closeHistory(tr); return true; });
+  if (shouldFocus) {
+    // Insert at remembered selection when available; append a trailing paragraph so typing continues smoothly.
+    const pos = selection.empty ? selection.from : selection.to;
+    const isEnd = pos >= doc.content.size - 1;
+    if (isEnd) {
+      chain.focus().insertContentAt(doc.content.size, [node, { type: "paragraph" }]);
+    } else {
+      chain.focus().insertContentAt(pos, node);
+    }
+    const ok = chain.run();
+    editor.view.dispatch(closeHistory(editor.state.tr));
+    return ok;
+  }
+  // Comment save keeps reading viewport & focus stable: append citation without stealing focus.
+  const isEmptySingleParagraph =
+    doc.childCount === 1 && doc.firstChild?.type.name === "paragraph" && doc.firstChild.content.size === 0;
+  const ok = isEmptySingleParagraph
+    ? editor.chain().insertContentAt({ from: 0, to: doc.content.size }, [node, { type: "paragraph" }]).run()
+    : editor.chain().insertContentAt(doc.content.size, node).run();
+  editor.view.dispatch(closeHistory(editor.state.tr));
+  return ok;
+}
+
+export function insertPlainQuoteText(editor: Editor, text: string): boolean {
+  if (editor.isDestroyed || !editor.isEditable) return false;
+  const lines = text.split(/\r\n?|\n/).map(line => line.trim()).filter(Boolean);
+  if (!lines.length) return false;
+  const quote = lines.map(line => `> ${line}`).join("\n");
+  const { doc, selection } = editor.state;
+  const hasBefore = selection.from > 1 && doc.textBetween(Math.max(0, selection.from - 2), selection.from, "\n").trim().length > 0;
+  const content: JSONContent[] = [
+    ...(hasBefore ? [{ type: "paragraph" }] : []),
+    ...quote.split("\n").map(line => ({ type: "paragraph", content: [{ type: "text", text: line }] })),
+    { type: "paragraph" },
+  ];
+  const ok = editor.chain()
+    .focus()
+    .command(({ tr }) => { closeHistory(tr); return true; })
+    .insertContentAt({ from: selection.from, to: selection.to }, content)
+    .run();
+  editor.view.dispatch(closeHistory(editor.state.tr));
+  return ok;
+}
+
 export function extractPromptFragments(doc?: JSONContent): PromptFragment[] {
   if (!doc?.content?.length) return [];
   const fragments: PromptFragment[] = [];
@@ -82,8 +151,39 @@ export function extractPromptFragments(doc?: JSONContent): PromptFragment[] {
       fragments.push({ kind: "text", text });
     }
   };
+  let previousWasCitation = false;
   doc.content.forEach((block, blockIndex) => {
-    if (blockIndex > 0) pushText("\n");
+    if (block.type === "citationBlock") {
+      const attrs = block.attrs;
+      const note = typeof attrs?.note === "string" && attrs.note.trim() ? attrs.note.trim() : undefined;
+      const parsed = promptFragmentSchema.safeParse({
+        kind: "citation",
+        id: attrs?.id,
+        source: attrs?.source,
+        excerpt: attrs?.excerpt,
+        anchor: attrs?.anchor,
+        ...(note !== undefined ? { note } : {}),
+      });
+      if (parsed.success && parsed.data.kind === "citation") {
+        // Drop trailing blank separator right before a citation block; serializePromptFragments guarantees \n\n.
+        const last = fragments.at(-1);
+        if (last?.kind === "text") {
+          const trimmedEnd = last.text.replace(/\n+$/, "");
+          if (!trimmedEnd) fragments.pop();
+          else if (trimmedEnd !== last.text) fragments[fragments.length - 1] = { kind: "text", text: trimmedEnd };
+        }
+        fragments.push(parsed.data);
+        previousWasCitation = true;
+      }
+      return;
+    }
+    const isEmptyBlock = !block.content?.length;
+    if (previousWasCitation && isEmptyBlock) {
+      // Skip empty spacer paragraphs immediately following a citation block.
+      return;
+    }
+    if (blockIndex > 0 && !previousWasCitation) pushText("\n");
+    previousWasCitation = false;
     for (const node of block.content ?? []) {
       if (node.type === "text") {
         pushText(node.text ?? "");

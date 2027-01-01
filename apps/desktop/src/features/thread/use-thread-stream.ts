@@ -3,7 +3,7 @@ import { decodeSseFrame } from "@/api/decode-sse-frame";
 import { receiveFrame, liveReceived, replayReceived, snapshotReceived } from "@/api/send-measurement";
 import { appendConnectionId, classifyDecodeFailure, classifySnapshotStatus, createStreamDiagnostic, newDiagnosticId } from "@/api/session-diagnostics";
 import { useCallback, useEffect, useState, useRef } from "react";
-import { THREAD_STREAM_PATH, threadStreamEventSchema, type BoardView, type ThreadLiveSnapshot, type ThreadSnapshotWithHistory, type ThreadStreamEvent } from "@workloom/contracts";
+import { CITATION_VERSION, THREAD_STREAM_PATH, threadStreamEventSchema, type BoardView, type ThreadLiveSnapshot, type ThreadSnapshotWithHistory, type ThreadStreamEvent } from "@workloom/contracts";
 import { ThreadAccessRecheckError, checkedHistory, onHistoryDenied, threads } from "./api";
 import { hasThreadGrant, takeThreadGrant } from "./thread-admission";
 import { settleThreadInputFromSnapshot } from "./draft-store";
@@ -288,7 +288,7 @@ export function useThreadStream(id: string | undefined, active: boolean) {
       const connectionId = newDiagnosticId();
       session.connectionId = connectionId;
       const url = appendConnectionId(
-        `${THREAD_STREAM_PATH.replace(":threadId", encodeURIComponent(id!))}?afterSeq=${cached.snapshot.throughSeq}`,
+        `${THREAD_STREAM_PATH.replace(":threadId", encodeURIComponent(id!))}?afterSeq=${cached.snapshot.throughSeq}&citationVersion=${CITATION_VERSION}`,
         connectionId,
       );
       const stream = new EventSource(url);

@@ -1,6 +1,6 @@
 import type { DraftSession, ThreadInput } from "./draft-store";
 import type { Editor, JSONContent } from "@tiptap/core";
-import { executionTargetKey, serializePromptFragments, type PromptFragment } from "@workloom/contracts";
+import { executionTargetKey, serializePromptFragments, type CitationFragment, type PromptFragment } from "@workloom/contracts";
 import { handleInternalComposerCopy, pasteInternalComposerSlice, pastedContent } from "./reference-clipboard";
 import { useTranslation } from "react-i18next";
 import { EditorContent, useEditor } from "@tiptap/react";
@@ -23,7 +23,7 @@ import {
 import { ReferenceScope, skillChipKey, type ReferenceScopeValue } from "./reference-scope";
 import { useRunClickGuard } from "./composer-action";
 import { useEditorContent } from "./use-editor-content";
-import { composerChips, extractPromptFragments, insertComposerChip, handleComposerKeyDown, setEditorPlainContent, useComposerEditableSync, useComposerPromptHistory, useComposerShellFocus, type ComposerKeydownBridge } from "./composer-ergonomics";
+import { composerChips, docHasCitationBlock, extractPromptFragments, insertCitationBlock, insertComposerChip, insertPlainQuoteText, handleComposerKeyDown, setEditorPlainContent, useComposerEditableSync, useComposerPromptHistory, useComposerShellFocus, type ComposerKeydownBridge } from "./composer-ergonomics";
 import {
   defaultSlashCommands,
   detectComposerTrigger,
@@ -52,6 +52,8 @@ const draftSelections = new WeakMap<object, { bookmark: ReturnType<Editor["state
 export interface ComposerFocusHandle {
   readonly dismissTrigger?: () => boolean;
   readonly insertTrigger?: (prefix: "@" | "$") => void;
+  readonly insertCitation?: (fragment: CitationFragment, options?: { readonly focus?: boolean | undefined }) => boolean;
+  readonly insertPlainQuote?: (text: string) => boolean;
   readonly contains: (node: Node | null) => boolean;
   readonly focus: () => boolean;
 }
@@ -497,11 +499,14 @@ export function TiptapComposer({
         });
       }
       if (transaction.getMeta("preventUpdate")) return syncTrigger(instance);
-      const nextText = instance.getText({ blockSeparator: "\n" });
+      const hasCitations = docHasCitationBlock(doc);
+      const hasStructured = chips.length > 0 || hasCitations;
+      const nextText = hasCitations
+        ? serializePromptFragments(extractPromptFragments(doc))
+        : instance.getText({ blockSeparator: "\n" });
       notifyUserEdit(nextText);
       setSerialized(nextText);
-      const hasChips = chips.length > 0;
-      onChange?.(nextText, hasChips ? doc : undefined);
+      onChange?.(nextText, hasStructured ? doc : undefined);
       syncTrigger(instance);
     },
     onSelectionUpdate: ({ editor: instance }) => {
@@ -517,6 +522,8 @@ export function TiptapComposer({
           insertTrigger: prefix => {
             editor.chain().focus("end").insertContent((editor.isEmpty ? "" : " ") + prefix).run();
           },
+          insertCitation: (fragment, options) => insertCitationBlock(editor, fragment, options),
+          insertPlainQuote: text => insertPlainQuoteText(editor, text),
           contains: node => editor.view.dom.contains(node),
           focus: () => {
             const dom = editor.view.dom;
@@ -829,7 +836,8 @@ export function TiptapComposer({
   const handleSubmit = useCallback((invert = false) => {
     if (!editor || disabled) return;
     const doc = editor.getJSON();
-    const chipDoc = composerChips(doc).length ? doc : undefined;
+    const hasStructured = composerChips(doc).length > 0 || docHasCitationBlock(doc);
+    const chipDoc = hasStructured ? doc : undefined;
     const fragments = extractPromptFragments(chipDoc);
     const submission: ComposerSubmission = fragments.some(fragment => fragment.kind !== "text")
       ? { prompt: serializePromptFragments(fragments), chipDoc, promptFragments: fragments }

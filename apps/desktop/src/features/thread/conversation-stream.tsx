@@ -39,7 +39,7 @@ import { RunChangedFilesCard } from "./turn-changed-files-card";
 import type { TurnDiffTreeCardProps } from "./turn-diff-tree-card";
 import { aggregateChanges } from "./aggregate-changes";
 import { AssistantTurnFooter, MessageActions, RevealFold } from "./assistant-turn-footer";
-import type { AttachmentRef, PromptFragment, ThreadInput, ThreadToolCall } from "@workloom/contracts";
+import type { AttachmentRef, CitationSource, PromptFragment, ThreadInput, ThreadToolCall } from "@workloom/contracts";
 import type { Attempt, ModelSelection, Run, ServerProvider, SessionNotice, ThreadLiveSnapshot, ThreadSnapshotWithHistory } from "@workloom/contracts";
 import type { FindHit } from "./thread-find";
 import { Banner } from "@/components/ui/banner";
@@ -56,7 +56,7 @@ function ExecutionTurnBadges({ mainPresetName, executionMentions, fragments }: {
   const remaining = executionMentions?.filter(entry => !inline.has(executionMentionKey(entry)));
   if (!mainPresetName && !remaining?.length) return null;
   return (
-    <div className="ml-auto flex max-w-[85%] flex-wrap items-center justify-end gap-1.5 text-[11px] text-secondary">
+    <div data-citation-ignore="" className="ml-auto flex max-w-[85%] flex-wrap items-center justify-end gap-1.5 text-[11px] text-secondary">
       {mainPresetName && (
         <Badge tone="neutral">
           <span className="inline-flex max-w-[260px] items-center gap-1 py-0.5" title={mainPresetName}>
@@ -120,13 +120,14 @@ function buildMessageUrl(threadId: string, runId: string, inputId?: string): str
   return url.href;
 }
 
-function PendingConversationMessage({ threadId, runId, inputId, entryRunId = runId, text, promptFragments, attachments = [], executionMentions, mainPresetName, sentAt, messageUrl, editAction, badges }: PendingMessage & {
+function PendingConversationMessage({ threadId, runId, inputId, entryRunId = runId, text, promptFragments, attachments = [], executionMentions, mainPresetName, sentAt, messageUrl, editAction, badges, citationSource }: PendingMessage & {
   sentAt?: string | undefined;
   messageUrl?: string | undefined;
   editAction?: ReactNode;
   badges?: ReactNode;
+  citationSource?: CitationSource | undefined;
 }) {
-  const { bubbleProps, body } = userMessageBubble({ instance: "", entryId: "user:" + entryRunId, messageId: runId, referenceInputId: inputId ?? null, role: "user", text, promptFragments, attachments, threadId });
+  const { bubbleProps, body } = userMessageBubble({ instance: "", entryId: "user:" + entryRunId, messageId: runId, referenceInputId: inputId ?? null, role: "user", text, promptFragments, attachments, threadId, citationSource, citationRunId: entryRunId });
   const resolvedBadges = badges ?? ((mainPresetName || executionMentions?.length)
     ? <ExecutionTurnBadges fragments={promptFragments} mainPresetName={mainPresetName} executionMentions={executionMentions} />
     : undefined);
@@ -495,7 +496,7 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
       const id = "user_message:" + item.id;
       const row = echo ? rows.find(r => r.message === echo) : {
         id, key: id, process: false, prompt: true, inputId: item.id,
-        node: <PendingConversationMessage key={item.id} threadId={threadId} runId={item.id} inputId={item.id} text={item.prompt} promptFragments={resolveExactPromptFragments(item, item.prompt)} attachments={item.attachments} sentAt={item.createdAt} messageUrl={buildMessageUrl(threadId, run.id, item.id)} />,
+        node: <PendingConversationMessage key={item.id} threadId={threadId} runId={item.id} inputId={item.id} text={item.prompt} promptFragments={resolveExactPromptFragments(item, item.prompt)} citationSource={item.citationSource} attachments={item.attachments} sentAt={item.createdAt} messageUrl={buildMessageUrl(threadId, run.id, item.id)} />,
       };
       if (!row) continue; // Already in the prompt prefix.
       row.prompt = true;
@@ -690,14 +691,25 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
     const message = row.message;
     const assistant = message?.role === "assistant";
     const steer = message?.role === "user" ? steerInputsByMessage.get(message) : undefined;
-    const node = steer && message ? (() => {
-      const { bubbleProps, body } = userMessageBubble(message, paths, hit?.item === row.id);
-      return <PromptActions {...bubbleProps} sentAt={steer.createdAt} copyText={message.text} messageUrl={buildMessageUrl(threadId, run.id, steer.id)}>{body}</PromptActions>;
-    })() : message ? renderMessage(
-      message, paths, multiple && !hasRunReview ? model : undefined, hit?.item === row.id,
-      assistant ? { inputId: run.inputId, runId: run.id, delivery: message.streaming ? message.delivery : "snapshot" } : undefined,
+    const resolvedCitationSource = assistant
+      ? message.citationSource
+      : (steer?.citationSource ?? (message && row.prompt ? undefined : input?.citationSource));
+    const displayMessage = message
+      ? {
+          ...message,
+          citationRunId: run.id,
+          ...(resolvedCitationSource ? { citationSource: resolvedCitationSource } : {}),
+          ...(assistant ? { citationBlocked: !finished || Boolean(message.streaming) || message.complete === false } : {}),
+        }
+      : undefined;
+    const node = steer && displayMessage ? (() => {
+      const { bubbleProps, body } = userMessageBubble(displayMessage, paths, hit?.item === row.id);
+      return <PromptActions {...bubbleProps} sentAt={steer.createdAt} copyText={displayMessage.text} messageUrl={buildMessageUrl(threadId, run.id, steer.id)}>{body}</PromptActions>;
+    })() : displayMessage ? renderMessage(
+      displayMessage, paths, multiple && !hasRunReview ? model : undefined, hit?.item === row.id,
+      assistant ? { inputId: run.inputId, runId: run.id, delivery: displayMessage.streaming ? displayMessage.delivery : "snapshot" } : undefined,
       hasRunReview && assistant
-        ? row === answer && finished ? { inlineFold: singleLine, actions: collapse => actionRow(message.text, collapse) } : {}
+        ? row === answer && finished ? { inlineFold: singleLine, actions: collapse => actionRow(displayMessage.text, collapse) } : {}
         : undefined,
     ) : row.node;
     const isPromptRow = Boolean(row.prompt || steer);
@@ -790,7 +802,8 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
           }
           const steer = steerInputsByMessage.get(m);
           const isPrimary = messageIndex === firstPrimaryUserIndex;
-          const { bubbleProps, body } = userMessageBubble(m, paths, hit?.item === m.role + "_message:" + m.messageId);
+          const userSource = steer?.citationSource ?? (isPrimary ? input?.citationSource : undefined);
+          const { bubbleProps, body } = userMessageBubble({ ...m, citationRunId: run.id, ...(userSource ? { citationSource: userSource } : {}) }, paths, hit?.item === m.role + "_message:" + m.messageId);
           return <div key={m.messageId} data-find-item={m.role + "_message:" + m.messageId} data-input-id={steer?.id} tabIndex={steer ? -1 : undefined} className="mb-0">
             <PromptActions
               {...bubbleProps}
@@ -813,6 +826,7 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
               entryRunId={entryRunId}
               text={sentText}
               promptFragments={sentFragments}
+              citationSource={input?.citationSource}
               attachments={turn.input?.attachments ?? pendingMessage?.attachments}
               sentAt={input?.createdAt}
               messageUrl={input ? buildMessageUrl(threadId, run.id) : undefined}

@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { DeepReadonly } from "./primitives.ts";
 
 export const RUNTIME_ERROR_CODES = {
+  CitationInvalid: "Runtime:CitationInvalid",
   QueueConflict: "Runtime:QueueConflict",
   OutcomeUnknown: "Runtime:OutcomeUnknown",
   SteerUnavailable: "Runtime:SteerUnavailable",

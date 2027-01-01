@@ -2,6 +2,7 @@ import type { ProviderSessionErrorCode } from "@workloom/provider-core";
 import { RUNTIME_ERROR_CODES, type RuntimeErrorCode } from "@workloom/contracts";
 
 const statuses = {
+  [RUNTIME_ERROR_CODES.CitationInvalid]: 409,
   [RUNTIME_ERROR_CODES.OutcomeUnknown]: 409,
   [RUNTIME_ERROR_CODES.QueueConflict]: 409,
   [RUNTIME_ERROR_CODES.SteerUnavailable]: 409,

@@ -3,7 +3,7 @@ import { createORPCClient } from "@orpc/client";
 import { OpenAPILink } from "@orpc/openapi-client/fetch";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { requestStarted, type SendContext } from "./send-measurement";
-import { settingsContract, filesystemContract, healthContract, presetsContract, projectsContract, providersContract, runDetailsContract, usageContract, threadsContract, errorEnvelopeSchema, type ErrorInfo } from "@workloom/contracts";
+import { CITATION_VERSION, settingsContract, filesystemContract, healthContract, presetsContract, projectsContract, providersContract, runDetailsContract, usageContract, threadsContract, errorEnvelopeSchema, type ErrorInfo } from "@workloom/contracts";
 
 export class ApiClientError extends Error {
   readonly errorInfo: ErrorInfo;
@@ -110,7 +110,7 @@ async function readForOpen<T>(
 }
 
 export function openThreadPage(id: string, limit: number, signal: AbortSignal) {
-  return readForOpen(threadsContract.snapshot["~orpc"], id, { includeHistory: "true", runsLimit: String(limit) }, signal);
+  return readForOpen(threadsContract.snapshot["~orpc"], id, { citationVersion: `${CITATION_VERSION}`, includeHistory: "true", runsLimit: String(limit) }, signal);
 }
 
 export function recheckThreadAccess(id: string, afterSeq: number, signal: AbortSignal) {

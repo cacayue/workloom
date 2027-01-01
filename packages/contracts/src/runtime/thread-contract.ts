@@ -1,3 +1,4 @@
+import { CITATION_VERSION } from "./citation.ts";
 import { confirmGitRefVerificationSchema, gitRefVerificationResultSchema, gitRefVerificationTargetSchema,
   type GitRefVerificationResult, type GitRefVerificationTarget } from "./execution-outcomes.ts";
 import { threadExecutionOutcomesSchema, type ThreadExecutionOutcomes } from "./execution-outcomes.ts";
@@ -134,6 +135,7 @@ export type ThreadBinding = DeepReadonly<z.infer<typeof threadBindingBodySchema>
 export type LaunchThreadBody = DeepReadonly<z.infer<typeof launchThreadBodySchema>>;
 export type LaunchThreadResult = DeepReadonly<z.infer<typeof launchResult>>;
 const snapshotInput = z.object({ params, query: z.object({
+  citationVersion: z.literal("1").exactOptional(),
   includeInputs: z.literal("false").exactOptional(),
   details: z.literal("true").exactOptional(),
   runsLimit: limit,
@@ -201,6 +203,7 @@ const lifecycleInput = z.object({ params, body: z.undefined().exactOptional() })
 export const queueActionSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("edit"),
+    citationVersion: z.literal(CITATION_VERSION).exactOptional(),
     // Omitted fields retain their queued values; an empty attachments list clears attachments.
     prompt: sendCommandBodySchema.shape.prompt.exactOptional(),
     promptFragments: sendCommandBodySchema.shape.promptFragments,

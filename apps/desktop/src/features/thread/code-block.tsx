@@ -33,7 +33,7 @@ export function CodeBlock({ source, language, viewToggle, children, expanded, on
   const lines = source.split("\n", 13);
   const long = lines.length > 12;
   const visible = long && !open ? lines.slice(0, 6).join("\n") : source;
-  return <CardFrame title={<code data-fence-language={language?.toLowerCase()}>{language || t("streamCode")}</code>} actions={<div className="flex items-center gap-2">{viewToggle}
+  return <CardFrame title={<code data-citation-ignore="" data-fence-language={language?.toLowerCase()}>{language || t("streamCode")}</code>} actions={<div data-citation-ignore="" className="flex items-center gap-2">{viewToggle}
     <CopyText text={source} label={t("streamCopyCode")} />
     {long && <Button native size="xs" aria-expanded={open} onClick={() => { setLocal(!open); onExpandedChange?.(!open); }}>{t(open ? "streamLess" : "streamMore")}</Button>}
   </div>}>{typeof children === "function" ? children(visible) : children ?? <pre className="overflow-x-auto p-3 text-xs"><code>{visible}</code></pre>}</CardFrame>;

@@ -38,10 +38,10 @@ export function useRunClickGuard() {
 
 export function composerAction(s: {
   runState: "running" | "queued" | undefined; stopping: boolean; cooldown: boolean; stopUnconfirmed?: boolean;
-  blocked: boolean; editing: boolean; hasAttachments?: boolean; prompt: string; steerCompatible: boolean;
+  blocked: boolean; editing: boolean; hasAttachments?: boolean; hasCitations?: boolean; prompt: string; steerCompatible: boolean;
   preference: "steer" | "queue"; pausedQueue: boolean; interrupted: boolean; settled: boolean;
 }, inverted: boolean): ComposerPrimaryActionProps {
-  const hasContent = !!s.prompt.trim() || !!s.hasAttachments;
+  const hasContent = !!s.prompt.trim() || !!s.hasAttachments || !!s.hasCitations;
   if (s.runState === "queued" && !s.stopping && !s.editing && !s.stopUnconfirmed) return { mode: "queued" };
   if (s.stopping || s.cooldown) return { mode: "stop_cooldown", stopping: s.stopping };
   if (s.stopUnconfirmed && s.runState) return { mode: "stop" };

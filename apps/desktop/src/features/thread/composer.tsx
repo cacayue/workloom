@@ -383,8 +383,9 @@ export interface ConnectedComposerExecution {
   }) => ReactNode) | undefined;
 }
 
-export function ConnectedComposer({ draftSession, scopedApproval, previousMode, frozenAttachments, unconfirmed, allowTargetMentions = false, execution, attachments, changeAttachments, thread, projectsRead, projectsFailed, projectsWaiting, retryProjects, projects, project, slots, slotsLoading, branchControl, onProject, onSlot, providers, providersLoading, retryProviders, retryOptions, selection, onSelection,
+export function ConnectedComposer({ editorRef, draftSession, scopedApproval, previousMode, frozenAttachments, unconfirmed, allowTargetMentions = false, execution, attachments, changeAttachments, thread, projectsRead, projectsFailed, projectsWaiting, retryProjects, projects, project, slots, slotsLoading, branchControl, onProject, onSlot, providers, providersLoading, retryProviders, retryOptions, selection, onSelection,
   prompt, chipDoc, rejectedId, onPrompt, onNativeEdit, action, tray, contextDisabled, sending, inputLocked, onEscape, onSubmit, runControl, message, worktreeIssue, recovery, workspaceInvalid = false, keepWorkspaceRecovery = false, mode, policyState, supported, allowed, onMode, historyKey, promptHistory, olderPrompts }: {
+  editorRef?: TiptapComposerProps["editorRef"];
   draftSession?: TiptapComposerProps["draftSession"];
   scopedApproval?: boolean | undefined;
   previousMode?: RuntimeMode | undefined;
@@ -613,6 +614,7 @@ export function ConnectedComposer({ draftSession, scopedApproval, previousMode, 
           </output>
         </>}
         editor={{
+          ...(editorRef && { editorRef }),
           ...(agents && { agents }),
           ...(execution?.presetMentions && { presetMentions: execution.presetMentions }),
           ...(execution?.crewMentions && { crewMentions: execution.crewMentions }),

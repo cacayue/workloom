@@ -2,6 +2,7 @@ import { admit, replayReceipt } from "./send-measurement.ts";
 import type { AttachmentStore } from "./attachment-store.ts";
 import type { FirstExecutionContext, IsoDateTime, LaunchThreadResult, ThreadId } from "@workloom/contracts";
 import type { LaunchCommand, ResolvedExecutionMetadata, SendCommandStore, WorkspaceBinding } from "../shared/ports/runtime-stores.ts";
+import { RuntimeError } from "../shared/runtime-errors.ts";
 import { fingerprintCommand } from "./send-message.ts";
 
 export function createLaunchThreadUseCase(deps: {
@@ -33,6 +34,8 @@ export function createLaunchThreadUseCase(deps: {
     };
     const existing = replay();
     if (existing) return existing;
+    if (command.promptFragments?.some(fragment => fragment.kind === "citation"))
+      throw new RuntimeError("Runtime:CitationInvalid");
 
     let workspace: Awaited<ReturnType<typeof deps.prepare>>;
     const created = binding.isolateWorktree && binding.projectId && deps.isolate

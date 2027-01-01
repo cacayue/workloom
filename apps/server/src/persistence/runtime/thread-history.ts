@@ -1,3 +1,4 @@
+import { visibleInput } from "./visible-input.ts";
 import { runExecutionResultSchema, toExecutionMentionRef, type Attempt, type ExecutionAdoptionRecord, type HistoryRound, type ThreadInput } from "@workloom/contracts";
 import { and, desc, eq, getColumns, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import type { LedgerSourceKind, ThreadContinuityLedger, ThreadHistory, ThreadHistoryReadOptions } from "../../shared/ports/thread-history.ts";
@@ -21,9 +22,6 @@ function outcome(input: ThreadInput, first: boolean, attempt?: Attempt): History
   if (attempt.dispatch.kind !== "possiblyDelivered") return attempt.dispatch.kind;
   return attempt.native.kind === "unobserved" ? "unknown" : "delivered";
 }
-
-export const visibleInput = sql`not exists (select 1 from runs r where r.thread_id = ${inputs.threadId}
-  and r.rewound_at is not null and (r.input_id = ${inputs.id} or r.id = ${inputs.targetRunId}))`;
 
 function inputReadFilter(threadId: string, options?: ThreadHistoryReadOptions) {
   const cutoff = options?.maxEventRowId !== undefined
@@ -206,7 +204,10 @@ export function createThreadHistory(db: SqliteDb): ThreadHistory {
           inputReadFilter(threadId, options),
           cursor && lt(ordinal, cursor.ordinal))).orderBy(desc(ordinal)).limit(limit + 1).all();
       const ids = keys.slice(0, limit).map(key => key.id);
-      const rounds = readRounds(db, threadId, ids, "page", options).map(({ inputs: _, visible: _visible, ...round }) => round);
+      const rounds = readRounds(db, threadId, ids, "page", options).map(entry => {
+        const { inputs: _inputs, visible: _visible, ...round } = entry;
+        return round;
+      });
       return { rounds, nextBeforeInputId: keys.length > limit ? ids.at(-1)! : null };
     }),
     expand: (threadId, inputId, options) => withReadTx(db.$client, () => {

@@ -491,7 +491,10 @@ export function createOrchestrationFacade({ routing, decisions, isolate, authori
     if (id !== target) await checkTarget();
     validate();
     if (!segment) reject("caller_not_authorized");
-    const page = await segment(query, grant.kind === "reference" ? {
+    // Citation anchors are desktop-local to the source thread; peer and MCP reads stay textual.
+    const ownerQuery = query.view === "input" && !(local && grant.kind === "self")
+      ? { threadId: query.threadId, view: query.view, inputId: query.inputId } : query;
+    const page = await segment(ownerQuery, grant.kind === "reference" ? {
       maxEventRowId: grant.maxEventRowId,
       excludeDelegationResults: true,
       stripPeerPrivateMetadata: true,

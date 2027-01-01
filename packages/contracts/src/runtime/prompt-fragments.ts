@@ -2,6 +2,7 @@ import { z } from "zod";
 import { modelSelectionSchema } from "../provider/model-selection.ts";
 import type { DeepReadonly } from "../shared/primitives.ts";
 import { executionTargetKey, type ExecutionMentionMarkerEntry, type ExecutionMentionRef } from "./execution-presets.ts";
+import { citationFragmentSchema, type CitationFragment } from "./citation.ts";
 import { threadMarkdown } from "./thread-reference.ts";
 
 const nonBlank = z.string().regex(/\S/);
@@ -19,31 +20,78 @@ export const promptFragmentSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("thread"), threadId: nonBlank, label: z.string() }),
   z.strictObject({ kind: z.literal("file"), path: nonBlank, label: z.string() }),
   z.strictObject({ kind: z.literal("skill"), name: nonBlank, path: z.string().exactOptional() }),
+  citationFragmentSchema,
 ]);
 export type PromptFragment = DeepReadonly<z.infer<typeof promptFragmentSchema>>;
 export const promptFragmentsSchema = z.array(promptFragmentSchema).max(2048);
 
 export function serializePromptFragments(fragments: readonly PromptFragment[]): string {
-  return fragments.map(fragment => {
-    switch (fragment.kind) {
-      case "text":
-        return fragment.text;
-      case "preset":
-        return `@${fragment.label || fragment.presetId}`;
-      case "crew":
-        return `@${fragment.label || fragment.crewId}`;
-      case "child_thread":
-        return `@${fragment.label || fragment.childThreadId}`;
-      case "target":
-        return `@${fragment.label || `${fragment.target.instanceId}/${fragment.target.model}`}`;
-      case "thread":
-        return threadMarkdown({ threadId: fragment.threadId, title: fragment.label || fragment.threadId });
-      case "file":
-        return formatFileMentionToken(fragment.path);
-      case "skill":
-        return `$${fragment.name}`;
+  return withCitationBoundaries(fragments, fragments.map(serializeFragment)).join("");
+}
+
+function serializeFragment(fragment: PromptFragment): string {
+  switch (fragment.kind) {
+    case "text":
+      return fragment.text;
+    case "preset":
+      return `@${fragment.label || fragment.presetId}`;
+    case "crew":
+      return `@${fragment.label || fragment.crewId}`;
+    case "child_thread":
+      return `@${fragment.label || fragment.childThreadId}`;
+    case "target":
+      return `@${fragment.label || `${fragment.target.instanceId}/${fragment.target.model}`}`;
+    case "thread":
+      return threadMarkdown({ threadId: fragment.threadId, title: fragment.label || fragment.threadId });
+    case "file":
+      return formatFileMentionToken(fragment.path);
+    case "skill":
+      return `$${fragment.name}`;
+    case "citation":
+      return formatCitationText(fragment);
+  }
+}
+
+function formatCitationText(fragment: CitationFragment): string {
+  const quote = fragment.excerpt.split(/\r\n?|\n/).map(line => `> ${line}`).join("\n");
+  return fragment.note === undefined ? quote : `${quote}\n\n批注：${fragment.note}`;
+}
+
+function withCitationBoundaries(fragments: readonly PromptFragment[], parts: string[]): string[] {
+  let previous = -1;
+  for (let index = 0; index < parts.length; index++) {
+    const part = parts[index]!;
+    if (!part) continue;
+    if (previous !== -1 && (fragments[previous]!.kind === "citation" || fragments[index]!.kind === "citation")) {
+      const trailing = parts[previous]!.match(/\n*$/)![0].length;
+      const leading = part.match(/^\n*/)![0].length;
+      if (trailing + leading < 2) parts[index] = "\n".repeat(2 - trailing - leading) + part;
     }
-  }).join("");
+    previous = index;
+  }
+  return parts;
+}
+
+/** Render citations as inert text for legacy clients and cross-thread projections. */
+export function projectCitationFragments(fragments: readonly PromptFragment[]): readonly PromptFragment[] {
+  if (!fragments.some(fragment => fragment.kind === "citation")) return fragments;
+  const tokens = fragments.map(serializeFragment);
+  const projected: PromptFragment[] = [];
+  withCitationBoundaries(fragments, [...tokens]).forEach((text, index) => {
+    const fragment = fragments[index]!;
+    if (fragment.kind === "citation") {
+      projected.push({ kind: "text", text });
+      return;
+    }
+    const prefix = text.slice(0, text.length - tokens[index]!.length);
+    if (prefix) {
+      const previous = projected.at(-1);
+      // A boundary before a non-citation can only follow a projected citation.
+      if (previous?.kind === "text") projected[projected.length - 1] = { kind: "text", text: previous.text + prefix };
+    }
+    projected.push(fragment);
+  });
+  return projected;
 }
 
 export function extractThreadRefsFromFragments(fragments: readonly PromptFragment[]): { kind: "thread"; threadId: string }[] {
@@ -130,6 +178,12 @@ export function validatePromptFragmentsConsistency(input: {
   readonly checkExecutionMentions?: boolean;
 }): string | null {
   if (input.promptFragments === undefined) return null;
+  const citationIds = new Set<string>();
+  for (const fragment of input.promptFragments) {
+    if (fragment.kind !== "citation") continue;
+    if (citationIds.has(fragment.id)) return "Citation IDs must be unique within the prompt";
+    citationIds.add(fragment.id);
+  }
   if (input.promptFragments.length > 0) {
     if (input.prompt === undefined || serializePromptFragments(input.promptFragments) !== input.prompt) {
       return "promptFragments must serialize to the exact prompt text";
@@ -256,6 +310,8 @@ function fallbackFileLabel(path: string): string {
 
 function recordedBaseLabel(part: NonTextPromptFragment): string {
   switch (part.kind) {
+    case "citation":
+      return formatCitationText(part);
     case "file":
       return part.label || fallbackFileLabel(part.path);
     case "skill":
@@ -299,6 +355,7 @@ export function formatPromptFragmentLabel(
   fileLabels?: ReadonlyMap<string, string>,
 ): string {
   if (part.kind === "text") return part.text;
+  if (part.kind === "citation") return formatCitationText(part);
   if (part.kind === "skill") return `$${part.name}`;
   if (part.kind === "file") return fileLabels?.get(part.path) ?? recordedBaseLabel(part);
   if (part.kind === "thread") return part.label;
@@ -318,7 +375,7 @@ function formatPromptFragmentSummaryName(
 /** Readable plain-text projection in inline order with no internal IDs or portable links. */
 export function formatPromptFragmentsText(parts: readonly PromptFragment[]): string {
   const fileLabels = computeRecordedFileLabels(parts);
-  return parts.map(part => formatPromptFragmentLabel(part, fileLabels)).join("");
+  return withCitationBoundaries(parts, parts.map(part => formatPromptFragmentLabel(part, fileLabels))).join("");
 }
 
 /** Derive a readable title excerpt from structured fragments, omitting leading refs when prose exists. */

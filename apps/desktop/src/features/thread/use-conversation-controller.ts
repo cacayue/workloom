@@ -13,14 +13,14 @@ import { currentThread, getView } from "./thread-store";
 import type { useThreadStream } from "./use-thread-stream";
 import { useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { RUNTIME_ERROR_CODES, executionTargetKey, THREAD_RUNTIME_MODE, type QueueAction, allowedRuntimeModes, type Project, type ModelSelection, type Run, type ServerProvider, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
+import { CITATION_VERSION, RUNTIME_ERROR_CODES, executionTargetKey, THREAD_RUNTIME_MODE, type QueueAction, allowedRuntimeModes, type Project, type ModelSelection, type Run, type ServerProvider, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
 import { ApiClientError, apiQuery } from "@/api/orpc-client";
 import { withSendClick } from "@/api/send-measurement";
 import { slotsQuery, threads } from "./api";
 import { setLastRuntimeMode, setQueueEdit, saveBeforeSend, rememberModelOptions, editDraft, editDraftInput, emptyThreadInput, generalBinding, promoteDraft, rememberProject, updateThreadInput, useDraftStore, withoutCommand, commitAcceptedSend, type CrewMixSelection } from "./draft-store";
 import type { JSONContent } from "@tiptap/core";
 import { queuedDocument } from "./reference-clipboard";
-import { composerChips, extractExecutionMentionRefs, extractSessionPromptHistory, syncCrewMixWithDoc } from "./composer-ergonomics";
+import { composerChips, docHasCitationBlock, extractExecutionMentionRefs, extractSessionPromptHistory, syncCrewMixWithDoc } from "./composer-ergonomics";
 import type { ComposerSubmission } from "./tiptap-composer";
 import { useDraftSaveError } from "./draft-persistence";
 import { draftPolicy, originalDoc, recoverSubmission, startNextDraft } from "./send-draft";
@@ -334,6 +334,7 @@ export function useConversationController({ model, actions, stream }: {
     : resume && resumeKey && !runState && !edit && !recoveryId && !sendBlocked && (resume.kind === "paused_queue" || !original)
       ? { mode: "resume", target: resumeKey, invoke: () => void continueThread() }
       : undefined;
+  const citationSupported = snapshot?.citationVersion === CITATION_VERSION;
   const action = (invert: boolean, content: Pick<ComposerSubmission, "prompt" | "chipDoc"> = { prompt, chipDoc }, inputBlocked = false): ComposerPrimaryActionProps => {
     if (stopTimedOut && !stopping && !cooldown) return { mode: "stop", cancelHeld };
     if (draft.pendingCommand && !edit && !sendBlocked && !inputBlocked && !stopping && !cooldown) {
@@ -345,7 +346,8 @@ export function useConversationController({ model, actions, stream }: {
       chip => chip.kind === "thread" || chip.kind === "preset" || chip.kind === "crew" || chip.kind === "child_thread" || chip.kind === "target",
     );
     return composerAction({
-      runState, stopping, cooldown, stopUnconfirmed: stopTimedOut, prompt: content.prompt, hasAttachments: !!attachments.length, preference, editing: !!edit,
+      runState, stopping, cooldown, stopUnconfirmed: stopTimedOut, prompt: content.prompt, hasAttachments: !!attachments.length,
+      hasCitations: docHasCitationBlock(content.chipDoc), preference, editing: !!edit,
       blocked: sendBlocked || inputBlocked,
       steerCompatible: !hasSteerBlockingChip && steerReady && !!ctx && !!selection && executionTargetKey(ctx.selection) === executionTargetKey(selection) && ctx.policy.runtimeMode === mode && ctx.policy.fullAccessPolicy === draftPolicy(mode, fullAccessPolicy).fullAccessPolicy && ctx.policy.interactionMode === "default",
       pausedQueue: thread?.queueState === "paused" && queued.length > 0,
@@ -478,8 +480,15 @@ export function useConversationController({ model, actions, stream }: {
     const operation = action(invert, frozen ? { prompt: frozen.prompt, chipDoc } : submission).mode;
     if (operation === "edit_save" && edit && submission) {
       const original = queued.find(item => item.id === edit.inputId);
+      const editHasCitations = Boolean(submission.promptFragments?.some(f => f.kind === "citation"))
+        || Boolean(original?.promptFragments?.some(f => f.kind === "citation"));
+      if (editHasCitations && !citationSupported && id) {
+        setNotice({ id, text: t("citationUnsupportedHost") });
+        return;
+      }
       return mutate(edit.inputId, {
         kind: "edit",
+        ...(citationSupported && { citationVersion: CITATION_VERSION }),
         ...(original?.sourceKind === "user" && !original.selection && selection && { selection }),
         prompt: submission.prompt,
         promptFragments: submission.promptFragments ?? [],
@@ -550,6 +559,10 @@ export function useConversationController({ model, actions, stream }: {
         ...(submission.promptFragments && { promptFragments: submission.promptFragments }),
       });
       if (!command) return;
+      if (command.promptFragments?.some(f => f.kind === "citation") && !citationSupported) {
+        setNotice({ id, text: t("citationUnsupportedHost") });
+        return;
+      }
       const message = {
         ...optimisticMessage(command.commandId, command.prompt),
         attachments: command.attachments,
@@ -742,7 +755,7 @@ export function useConversationController({ model, actions, stream }: {
   return {
     layout: { missing, t, tErr, error, projectsFailed, renderReconnectError, navigationKey, entries, localDraft, thread, lifecycleTarget, isSettled, settling, pending, settleBlocked, changeLifecycle, project, fallbackProject, contextDisabled, selectProject },
     transcript: { stop, id, onForked, prompt, retryTurn, providers, notices, live: live ?? null, snapshot, isStopping, pendingMessage, requests, requestsReady, refresh, lastContextRun, turnResumeControl },
-    composer: { runControl, scopedApproval: currentProvider?.driver === "antigravity" && fullAccessPolicy !== "turn", policyState, retryOptions, recoveryId, bindingBlocked, unverified, sendBlocked, chipDoc, mainPresetId, hasPresetBaseline, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl: workspaceBranchControl, selectSlot, slotInvalid, workspaceProbeFailed, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, onNativeEdit, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed },
+    composer: { runControl, citationSupported, scopedApproval: currentProvider?.driver === "antigravity" && fullAccessPolicy !== "turn", policyState, retryOptions, recoveryId, bindingBlocked, unverified, sendBlocked, chipDoc, mainPresetId, hasPresetBaseline, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl: workspaceBranchControl, selectSlot, slotInvalid, workspaceProbeFailed, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, onNativeEdit, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed },
     queue: { resumeKey, held, resumeQueue: resume?.kind === "paused_queue" ? () => void continueThread(resume) : undefined, queued, ctx, steerReady, stopping, cooldown, activeRun, mutate, editQueued },
   };
 }

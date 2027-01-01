@@ -34,6 +34,7 @@ const codeKeys = {
   "Client:NetworkError": "codeClientNetwork",
   "Client:InvalidResponse": "codeClientInvalidResponse",
   "Client:HttpError": "codeClientHttp",
+  [RUNTIME_ERROR_CODES.CitationInvalid]: "codeCitationInvalid",
   [RUNTIME_ERROR_CODES.OutcomeUnknown]: "codeOutcomeUnknown",
   [RUNTIME_ERROR_CODES.QueueConflict]: "codeQueueConflict",
   [RUNTIME_ERROR_CODES.SteerUnavailable]: "codeSteerUnavailable",

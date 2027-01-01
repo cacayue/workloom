@@ -1,3 +1,4 @@
+import { CornerUpLeft } from "lucide-react";
 import { useReadingSelection } from "./reading-selection";
 import { OutputScope } from "./latest-process";
 import { readingFontFamily } from "./reading-fonts";
@@ -6,9 +7,12 @@ import { createPortal } from "react-dom";
 import { ConversationLoading } from "./conversation-loading";
 import { useRightPanelStore } from "@/stores/right-panel-store";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
-import { lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import type { ExecutionToolRef, PendingRequest, Run, ThreadInput, ThreadSummary } from "@workloom/contracts";
+import type { CitationFragment, ExecutionToolRef, PendingRequest, Run, ThreadInput, ThreadSummary } from "@workloom/contracts";
+import { TranscriptCitationOverlay } from "./transcript-citation-overlay";
+import type { CitationBodyEntry } from "./citation-anchor";
+import type { CitationNavigationCommand, CitationNavigationResult } from "./use-thread-citations";
 import { Button } from "@/components/ui/button";
 import { Banner } from "@/components/ui/banner";
 import { isAccessDenied } from "@/api/member-access";
@@ -31,15 +35,35 @@ function TranscriptOutline(props: Omit<ComponentProps<typeof ReadingOutline>, "s
   </div>;
 }
 
-export function TranscriptReader({ outputScope, threadId, projectId, banners, snapshot: tail, onForked, onQuote, accessDenied, stopRun, ...props }: ComponentProps<typeof ServerConversation> & {
+export function TranscriptReader({
+  outputScope, threadId, projectId, banners, snapshot: tail, onForked, accessDenied, stopRun,
+  citationViewportRef, citationSupported = false, citationReadOnly = true, lookupCitationBody,
+  citationJumpRef, onCitationJumpResult, onInsertCitation, onInsertPlainQuote, citationReturnVisible = false, onCitationReturn, citationNotice, onCitationNotice,
+  ...props
+}: ComponentProps<typeof ServerConversation> & {
   outputScope?: string | undefined;
   stopRun?: { id: string; stop: () => void } | undefined;
   accessDenied?: boolean | undefined;
   threadId: string | undefined; projectId: string | null | undefined; banners: ReactNode; onForked: ((thread: ThreadSummary) => void) | undefined;
-  onQuote: (text: string) => void;
+  citationViewportRef?: RefObject<HTMLDivElement | null> | undefined;
+  citationSupported?: boolean | undefined;
+  citationReadOnly?: boolean | undefined;
+  lookupCitationBody?: ((key: string) => CitationBodyEntry | undefined) | undefined;
+  citationJumpRef?: RefObject<((cmd: CitationNavigationCommand) => void) | null> | undefined;
+  onCitationJumpResult?: ((res: CitationNavigationResult) => void) | undefined;
+  onInsertCitation?: ((fragment: CitationFragment, options: { focus: boolean }) => boolean) | undefined;
+  onInsertPlainQuote?: ((text: string) => boolean) | undefined;
+  citationReturnVisible?: boolean | undefined;
+  onCitationReturn?: (() => void) | undefined;
+  citationNotice?: string | undefined;
+  onCitationNotice?: ((text: string) => void) | undefined;
 }) {
   const { t } = useTranslation("workbench");
   const view = useRef<HTMLDivElement>(null);
+  const setViewRef = useCallback((node: HTMLDivElement | null) => {
+    view.current = node;
+    if (citationViewportRef) citationViewportRef.current = node;
+  }, [citationViewportRef]);
   const reviewOutlet = useContext(RunReviewOutlet);
   const reviewAnchor = useRef<{ runId: string; button: HTMLElement; top: number } | null>(null);
   const inspection = useRightPanelStore(state => state.inspection?.key === threadId ? state.inspection : null);
@@ -64,7 +88,6 @@ export function TranscriptReader({ outputScope, threadId, projectId, banners, sn
   const [locateCallRequest, setLocateCallRequest] = useState<LocateCallRequest>();
   const [locateOrigin, setLocateOrigin] = useState<{ threadId: string; runId: string; evidenceId?: string | undefined; seq: number }>();
   const locateCallSeq = useRef(0);
-  const [quote, setQuote] = useState("");
   const [forking, setForking] = useState(false);
   const [forkError, setForkError] = useState("");
   const [unconfirmed, setUnconfirmed] = useState<{ runId: string; targetId: string; failed?: boolean }>();
@@ -312,15 +335,184 @@ export function TranscriptReader({ outputScope, threadId, projectId, banners, sn
     } else if (bottom.current) { bottom.current = false; toBottom(); }
   }, [snapshot, ready, navigating, select, record, toBottom, focusTurn]);
   useFindHighlight(view, hit, snapshot, holdReadingPosition);
-  useEffect(() => {
-    const selection = () => {
-      const range = window.getSelection();
-      const text = range && !range.isCollapsed && view.current?.contains(range.anchorNode) && view.current.contains(range.focusNode) ? range.toString() : "";
-      setQuote(text.trim());
+  type CitationNavState =
+    | { kind: "jump"; runId: string; destination: number | undefined; seq: number; staleErrorUpdatedAt?: number | undefined }
+    | {
+        kind: "return";
+        runId: string;
+        destination: number | undefined;
+        seq: number;
+        anchorOffsetTop: number;
+        wasTail: boolean;
+        triggerId?: string | undefined;
+        staleErrorUpdatedAt?: number | undefined;
+      };
+  const [citationNav, setCitationNav] = useState<CitationNavState | null>(null);
+  const citationNavRef = useRef<CitationNavState | null>(null);
+  const handledCitationSeqRef = useRef<number | null>(null);
+  const onCitationJumpResultRef = useRef(onCitationJumpResult);
+  const citationEnvRef = useRef({ snapshot, turns, latestOffset, destination, offset, navigating, page, holdReadingPosition, record });
+  useLayoutEffect(() => {
+    citationNavRef.current = citationNav;
+    onCitationJumpResultRef.current = onCitationJumpResult;
+    citationEnvRef.current = { snapshot, turns, latestOffset, destination, offset, navigating, page, holdReadingPosition, record };
+  }, [citationNav, onCitationJumpResult, snapshot, turns, latestOffset, destination, offset, navigating, page, holdReadingPosition, record]);
+  useLayoutEffect(() => {
+    if (!citationJumpRef) return;
+    const resolveDestination = (runId: string, allowTailFallback = false) => {
+      const env = citationEnvRef.current;
+      const index = env.turns.findIndex(turn => turn.runId === runId);
+      if (index >= 0) {
+        const start = index - (index % HISTORY_PAGE);
+        return { found: true as const, destination: start >= env.latestOffset || index >= env.latestOffset ? undefined : start };
+      }
+      if (env.snapshot?.runs.some(run => run.id === runId)) {
+        return { found: true as const, destination: env.offset };
+      }
+      if (allowTailFallback) {
+        return { found: true as const, destination: undefined };
+      }
+      return { found: false as const, destination: undefined };
     };
-    document.addEventListener("selectionchange", selection);
-    return () => document.removeEventListener("selectionchange", selection);
-  }, []);
+    citationJumpRef.current = (cmd: CitationNavigationCommand) => {
+      const env = citationEnvRef.current;
+      if (cmd.kind === "cancel") {
+        if (cmd.seq === undefined || citationNavRef.current?.seq === cmd.seq) {
+          citationNavRef.current = null;
+          setCitationNav(null);
+          if (env.page.isError && env.destination !== undefined) {
+            setOffset(env.offset);
+          }
+        }
+        return;
+      }
+      target.current = null;
+      anchor.current = null;
+      bottom.current = false;
+      setHit(undefined);
+      env.holdReadingPosition();
+
+      if (cmd.kind === "jump") {
+        const resolved = resolveDestination(cmd.runId);
+        if (!resolved.found) {
+          citationNavRef.current = null;
+          setCitationNav(null);
+          onCitationJumpResultRef.current?.({ seq: cmd.seq, kind: "jump", runId: cmd.runId, status: "unavailable" });
+          return;
+        }
+        if (!env.navigating && env.snapshot?.runs.some(run => run.id === cmd.runId)) {
+          citationNavRef.current = null;
+          setCitationNav(null);
+          onCitationJumpResultRef.current?.({ seq: cmd.seq, kind: "jump", runId: cmd.runId, status: "page_ready" });
+          return;
+        }
+        const isRetrySameError = resolved.destination !== undefined && env.destination === resolved.destination && env.page.isError;
+        const next: CitationNavState = {
+          kind: "jump",
+          runId: cmd.runId,
+          destination: resolved.destination,
+          seq: cmd.seq,
+          ...(isRetrySameError ? { staleErrorUpdatedAt: env.page.errorUpdatedAt } : {}),
+        };
+        citationNavRef.current = next;
+        setCitationNav(next);
+        if (isRetrySameError) {
+          void env.page.refetch();
+        } else {
+          setOffset(resolved.destination);
+        }
+        return;
+      }
+
+      const resolved = resolveDestination(cmd.anchorRunId, cmd.wasTail);
+      if (!resolved.found) {
+        citationNavRef.current = null;
+        setCitationNav(null);
+        onCitationJumpResultRef.current?.({ seq: cmd.seq, kind: "return", runId: cmd.anchorRunId, status: "unavailable" });
+        return;
+      }
+      const isRetrySameError = resolved.destination !== undefined && env.destination === resolved.destination && env.page.isError;
+      const next: CitationNavState = {
+        kind: "return",
+        runId: cmd.anchorRunId,
+        destination: resolved.destination,
+        seq: cmd.seq,
+        anchorOffsetTop: cmd.anchorOffsetTop,
+        wasTail: cmd.wasTail,
+        ...(cmd.triggerId ? { triggerId: cmd.triggerId } : {}),
+        ...(isRetrySameError ? { staleErrorUpdatedAt: env.page.errorUpdatedAt } : {}),
+      };
+      if (!env.navigating && env.snapshot?.runs.some(run => run.id === cmd.anchorRunId)) {
+        citationNavRef.current = next;
+        setCitationNav(next);
+        return;
+      }
+      citationNavRef.current = next;
+      setCitationNav(next);
+      if (isRetrySameError) {
+        void env.page.refetch();
+      } else {
+        setOffset(resolved.destination);
+      }
+    };
+    return () => { citationJumpRef.current = null; };
+  }, [citationJumpRef]);
+  // Runs after child MessageMarkdown effects have registered citation bodies for the loaded page.
+  useEffect(() => {
+    const nav = citationNav;
+    if (!nav || handledCitationSeqRef.current === nav.seq || destination !== nav.destination) return;
+    if (
+      nav.destination !== undefined &&
+      page.isError &&
+      !page.isFetching &&
+      (nav.staleErrorUpdatedAt === undefined || page.errorUpdatedAt !== nav.staleErrorUpdatedAt)
+    ) {
+      handledCitationSeqRef.current = nav.seq;
+      citationNavRef.current = null;
+      onCitationJumpResultRef.current?.({ seq: nav.seq, kind: nav.kind, runId: nav.runId, status: "error" });
+      return;
+    }
+    if (navigating || !ready || !snapshot) return;
+    if (nav.kind === "jump") {
+      const hasRun = snapshot.runs.some(run => run.id === nav.runId);
+      handledCitationSeqRef.current = nav.seq;
+      citationNavRef.current = null;
+      if (hasRun) holdReadingPosition();
+      onCitationJumpResultRef.current?.({
+        seq: nav.seq,
+        kind: "jump",
+        runId: nav.runId,
+        status: hasRun ? "page_ready" : "unavailable",
+      });
+      return;
+    }
+    const frame = requestAnimationFrame(() => {
+      if (citationNavRef.current?.seq !== nav.seq || handledCitationSeqRef.current === nav.seq) return;
+      handledCitationSeqRef.current = nav.seq;
+      citationNavRef.current = null;
+      const viewport = view.current;
+      const el = viewport?.querySelector<HTMLElement>(`[data-run-id="${CSS.escape(nav.runId)}"]`);
+      if (viewport && el) {
+        const viewRect = viewport.getBoundingClientRect();
+        const elRect = el.getBoundingClientRect();
+        viewport.scrollTop += elRect.top - viewRect.top - nav.anchorOffsetTop;
+        record();
+        onCitationJumpResultRef.current?.({ seq: nav.seq, kind: "return", runId: nav.runId, status: "restored" });
+        if (nav.triggerId) {
+          document.getElementById(nav.triggerId)?.focus({ preventScroll: true });
+        }
+        return;
+      }
+      if (viewport && nav.wasTail && nav.destination === undefined) {
+        viewport.scrollTo({ top: viewport.scrollHeight, behavior: "instant" });
+        record();
+        onCitationJumpResultRef.current?.({ seq: nav.seq, kind: "return", runId: nav.runId, status: "restored" });
+        return;
+      }
+      onCitationJumpResultRef.current?.({ seq: nav.seq, kind: "return", runId: nav.runId, status: "unavailable" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [citationNav, destination, holdReadingPosition, navigating, page.errorUpdatedAt, page.isError, page.isFetching, ready, record, snapshot]);
   const client = useQueryClient();
   const lastFinished = tail?.runs.findLast(r => "finishedAt" in r)?.id;
   const observed = useRef({ threadId, lastFinished });
@@ -343,7 +535,7 @@ export function TranscriptReader({ outputScope, threadId, projectId, banners, sn
     )}
     {threadId && tail && !denied && <ThreadFind threadId={threadId} tail={tail} live={props.live} view={view} onHit={found} onLand={holdReadingPosition} />}
     <TranscriptOutline turns={turns} activeRunId={reading.activeRunId ?? ""} onSelect={jump} />
-    <div ref={view} data-reading-viewport style={{ contain: "size layout", containerType: "size" }} onScroll={record} className="min-h-0 min-w-0 flex-1 overflow-y-auto [scrollbar-gutter:stable_both-edges] px-4 pt-5 sm:px-6">
+    <div ref={setViewRef} data-reading-viewport data-reading-tail={offset === undefined ? "true" : undefined} style={{ contain: "size layout", containerType: "size" }} onScroll={record} className="min-h-0 min-w-0 flex-1 overflow-y-auto [scrollbar-gutter:stable_both-edges] px-4 pt-5 sm:px-6">
       <div style={{ fontFamily: readingFontFamily }} className="@container mx-auto flex min-h-full max-w-[760px] flex-col space-y-5 pb-6 text-[13.5px]/[22px] [overflow-wrap:anywhere]">
         {banners}
         {snapshot && onForked && !snapshot.thread.archivedAt && !snapshot.thread.readOnly &&
@@ -366,14 +558,35 @@ export function TranscriptReader({ outputScope, threadId, projectId, banners, sn
         {offset !== undefined && <Button size="xs" disabled={navigating && page.isFetching} onClick={() => slide(1)}>{t("laterTurns")}</Button>}
       </div>
     </div>
-    <div data-reading-actions className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center gap-1">
+    {lookupCitationBody && onInsertCitation && onInsertPlainQuote && (
+      <TranscriptCitationOverlay
+        viewportRef={view}
+        threadId={threadId}
+        citationSupported={citationSupported}
+        readOnly={citationReadOnly || Boolean(snapshot?.thread.archivedAt || snapshot?.thread.readOnly)}
+        lookupBody={lookupCitationBody}
+        onInsertCitation={onInsertCitation}
+        onInsertPlainQuote={onInsertPlainQuote}
+        onNotice={onCitationNotice}
+      />
+    )}
+    <div data-reading-actions className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex flex-wrap items-center justify-center gap-1.5">
+      {citationNotice && (
+        <output aria-live="polite" className="pointer-events-auto rounded-full border border-hairline bg-elevated/95 px-2.5 py-1 text-xs text-secondary shadow-popover backdrop-blur-xl">
+          {citationNotice}
+        </output>
+      )}
+      {citationReturnVisible && onCitationReturn && (
+        <Button size="xs" variant="secondary" onClick={onCitationReturn}
+          className="pointer-events-auto rounded-full shadow-popover">
+          <CornerUpLeft className="size-3.5" aria-hidden="true" />
+          {t("citationReturnOrigin")}
+        </Button>
+      )}
       {offset !== undefined && stopRun && !props.error && <Button size="xs" variant="outline" onClick={stopRun.stop}
         className="workspace-float pointer-events-auto self-center rounded-full bg-surface/85 shadow-popover backdrop-blur-xl group-has-[button[data-action-mode=stop]:enabled]/conversation:hidden">
         {t("progressStop")}
       </Button>}
-      {quote && snapshot && !snapshot.thread.archivedAt && <Button className="pointer-events-auto" size="xs" onMouseDown={e => e.preventDefault()} onClick={() => {
-        onQuote(quote); window.getSelection()?.removeAllRanges(); document.getElementById("message-input")?.focus();
-      }}>{t("quoteSelection")}</Button>}
       {threadId && (!reading.pinnedToBottom || offset !== undefined) && <div className="pointer-events-auto"><ReturnToBottom unread={reading.hasUnreadBelow} onReturn={() => {
         if (offset === undefined) { anchor.current = null; target.current = null; setOffset(undefined); toBottom(); }
         else { bottom.current = true; anchor.current = null; target.current = null; setOffset(undefined); }

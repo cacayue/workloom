@@ -1,3 +1,4 @@
+import { legacyCitationSnapshot } from "./citation-projection.ts";
 import { WorkspacePreviewRegistry } from "./workspace-files.ts";
 import { usageSummary } from "../../runtime/usage-summary.ts";
 import { configure } from "../../runtime/configuration-assistant.ts";
@@ -7,7 +8,7 @@ import type { ProviderDriverRegistry } from "../../providers/driver-registry.ts"
 import { gitDiffPatch } from "../../runtime/workspace-git-diff.ts";
 import { gitDiffSummary } from "../../runtime/git-diff-summary.ts";
 import { implement, ORPCError } from "@orpc/server";
-import { LOCAL_COMMAND_SCOPE, defaultServerSettings, settingsContract, filesystemContract, healthContract, presetsContract, projectsContract, providersContract, runDetailsContract, threadsContract, traceContract, usageContract, type ProviderDriverInfo, type ServerProvider } from "@workloom/contracts";
+import { CITATION_VERSION, LOCAL_COMMAND_SCOPE, defaultServerSettings, settingsContract, filesystemContract, healthContract, presetsContract, projectsContract, providersContract, runDetailsContract, threadsContract, traceContract, usageContract, type ProviderDriverInfo, type ServerProvider, type ThreadSnapshotWithHistory } from "@workloom/contracts";
 import { Effect, Fiber } from "effect";
 import type { EditableConfigResolver, SettingsService } from "../../settings/settings-service.ts";
 import { providersRouteTimeoutMs, type ProviderRegistry } from "../../providers/provider-registry.ts";
@@ -196,11 +197,13 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
       snapshot: threads.snapshot.handler(({ input: { params, query }, context }) => runtimeResponse(async () => {
         const snapshot = await host.threadRead.snapshot(params.threadId, booleanQuery(query.includeHistory), context.signal, query.runsLimit ? { limit: integerQuery(query.runsLimit, 100), details: booleanQuery(query.details), ...(query.runsOffset !== undefined && { offset: integerQuery(query.runsOffset, 0) }) } : undefined);
         if (!snapshot) throw new RuntimeError("Thread:NotFound");
+        const view: ThreadSnapshotWithHistory = query.citationVersion === String(CITATION_VERSION)
+          ? { ...snapshot, citationVersion: CITATION_VERSION } : legacyCitationSnapshot(snapshot);
         if (!booleanQuery(query.includeInputs, true)) {
-          const { inputs: _inputs, ...metadata } = snapshot;
+          const { inputs: _inputs, ...metadata } = view;
           return metadata;
         }
-        return snapshot;
+        return view;
       })),
       previewGitRefVerification: threads.previewGitRefVerification.handler(({ input: { params } }) =>
         runtimeResponse(() => host.previewGitRefVerification(params))),
