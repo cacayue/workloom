@@ -2,6 +2,7 @@
 milestone: M1.11
 feature: foundation
 status: open
+ref: https://github.com/cacayue/workloom/issues/875
 ---
 
 # [Docs] 对话选文引用与批注规划 · 方案 A

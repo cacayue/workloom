@@ -2,6 +2,7 @@
 milestone: M1.11
 feature: foundation
 status: verifying
+ref: https://github.com/cacayue/workloom/issues/876
 ---
 
 # 选文引用与批注 · P1 同构 Story 评审
