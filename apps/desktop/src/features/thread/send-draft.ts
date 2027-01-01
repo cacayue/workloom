@@ -1,15 +1,10 @@
-import { turnGrant } from "@workloom/contracts";
 import type { JSONContent } from "@tiptap/core";
 import type { AttachmentRef, ModelSelection, RuntimeMode } from "@workloom/contracts";
 import { composerChips } from "./composer-ergonomics";
 import type { CrewMixSelection, DraftSession, ThreadInput } from "./draft-store";
-
-export function draftPolicy(runtimeMode: RuntimeMode, fullAccessPolicy?: "turn") {
-  return { runtimeMode, ...turnGrant(runtimeMode, { fullAccessPolicy }) };
-}
+import type { LegacyPermissionMarker } from "./legacy-draft-migration";
 
 export type DraftContent = {
-  fullAccessPolicy?: "turn" | undefined;
   sourceInputId?: string | undefined;
   prompt: string;
   chipDoc?: JSONContent | undefined;
@@ -17,6 +12,7 @@ export type DraftContent = {
   crewMix?: CrewMixSelection | undefined;
   selection?: ModelSelection | undefined;
   runtimeMode?: RuntimeMode | undefined;
+  legacyPermission?: LegacyPermissionMarker | undefined;
 };
 
 export function hasDraftBody(input: Partial<Pick<DraftContent, "prompt" | "chipDoc" | "attachments" | "crewMix">> | undefined): boolean {
@@ -32,7 +28,6 @@ export function hasDraftBody(input: Partial<Pick<DraftContent, "prompt" | "chipD
 // Local v1 records can already hold the command and another prompt. Preserve the
 // editor-only parts of the original too: wire fragments are not an editable doc.
 export interface SendDraft {
-  fullAccessPolicy?: "turn" | undefined;
   // Conversation preference, independent of the submitted message and its @ references.
   preferredCrewId?: string | null;
   editedSinceSend?: boolean;
@@ -51,7 +46,7 @@ export function startNextDraft(input: Input, command: Command) {
       crewMix: input.crewMix,
     },
     prompt: "", chipDoc: undefined, attachments: [], crewMix: undefined,
-    ...(input.presetBaseline && { selection: undefined, runtimeMode: undefined, fullAccessPolicy: undefined }),
+    ...(input.presetBaseline && { selection: undefined, runtimeMode: undefined, legacyPermission: undefined }),
   };
 }
 
@@ -66,7 +61,7 @@ export function recoverSubmission<T extends Input>(input: T, command: Command, r
     attachments: [...(command.attachments ?? [])],
     selection: command.selection,
     runtimeMode: command.policy?.runtimeMode,
-    fullAccessPolicy: command.policy?.fullAccessPolicy,
+    ...(input.legacyPermission ? { legacyPermission: input.legacyPermission } : {}),
     crewMix: input.submitted?.crewMix,
   };
   const next = { ...input };
@@ -85,8 +80,11 @@ export function recoverSubmission<T extends Input>(input: T, command: Command, r
 }
 
 function contentOf(input: Input): DraftContent {
-  const { prompt, chipDoc, attachments, crewMix, selection, runtimeMode } = input;
-  return { prompt, chipDoc, attachments: attachments ?? [], crewMix, selection, runtimeMode, fullAccessPolicy: input.fullAccessPolicy };
+  const { prompt, chipDoc, attachments, crewMix, selection, runtimeMode, legacyPermission } = input;
+  return {
+    prompt, chipDoc, attachments: attachments ?? [], crewMix, selection, runtimeMode,
+    ...(legacyPermission ? { legacyPermission } : {}),
+  };
 }
 
 export function promotedInput(current: DraftSession, existing: ThreadInput | undefined): ThreadInput {
@@ -106,7 +104,9 @@ export function exchangeDraft<T extends Input>(input: T, saved: DraftContent): T
   const others = input.savedDrafts.filter(item => item !== saved);
   if (hasDraftBody(input) || input.crewMix?.baseCrewId) others.push(contentOf(input));
   const next: T = { ...input, prompt: saved.prompt, chipDoc: saved.chipDoc, attachments: saved.attachments ?? [],
-    crewMix: saved.crewMix, selection: saved.selection, runtimeMode: saved.runtimeMode, fullAccessPolicy: saved.fullAccessPolicy, savedDrafts: others };
+    crewMix: saved.crewMix, selection: saved.selection, runtimeMode: saved.runtimeMode, savedDrafts: others };
+  if (saved.legacyPermission) next.legacyPermission = saved.legacyPermission;
+  else delete next.legacyPermission;
   if (!others.length) delete next.savedDrafts;
   return next;
 }

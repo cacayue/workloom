@@ -43,6 +43,7 @@ export interface MemberReuseDeps {
   readonly getCapabilities?: ((instanceId: string) => Promise<ProviderCapabilities | null>) | undefined;
   readonly skipAuthorize?: boolean | undefined;
   readonly skipTargetCheck?: boolean | undefined;
+  readonly checkInstanceOnly?: boolean;
 }
 
 async function isDirectoryAccessible(dir: string): Promise<boolean> {
@@ -70,7 +71,7 @@ async function verifyTargetAvailability(
   runtimeMode: FirstExecutionContext["policy"]["runtimeMode"],
   interactionMode: FirstExecutionContext["policy"]["interactionMode"],
   parentRuntimeMode: FirstExecutionContext["policy"]["runtimeMode"] | undefined,
-  deps: Pick<MemberReuseDeps, "providers" | "getSnapshots" | "getCapabilities">,
+  deps: Pick<MemberReuseDeps, "providers" | "getSnapshots" | "getCapabilities" | "checkInstanceOnly">,
 ): Promise<MemberReuseEligibility> {
   const snapshots = deps.getSnapshots
     ? await deps.getSnapshots()
@@ -91,6 +92,7 @@ async function verifyTargetAvailability(
       reasonMessage: snapshot.message ?? `Target provider unavailable: ${unavailable}`,
     };
   }
+  if (deps.checkInstanceOnly) return { canFollowUp: true };
   const capabilities = deps.getCapabilities
     ? await deps.getCapabilities(selection.instanceId)
     : await Effect.runPromise(

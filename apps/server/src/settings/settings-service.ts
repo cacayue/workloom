@@ -95,7 +95,7 @@ async function createSettings(defaultResolver: EditableConfigResolver = defaultE
     for (const [key, env] of Object.entries({ settingsPath: "WORKLOOM_SETTINGS_PATH", baseDir: "WORKLOOM_HOME", stateDir: "WORKLOOM_STATE_DIR" })) if (process.env[env] !== undefined) envLocks[key] = env;
     return { settings: { ...settings, providerInstances, textGenerators }, diagnostics, storage, meta: { settingsPath: path, schemaVersion: 1, envLocks } };
   }
-  const reconcile = await providerRecovery(paths.stateDir, state().corrupt ? undefined : state().settings);
+  const { reconcile, migrationDrivers } = await providerRecovery(paths.stateDir, state().corrupt ? undefined : state().settings);
   const defaults = (resolver: EditableConfigResolver) => resolver.listDrivers?.() ?? [];
   const initializeProviders = async (resolver: EditableConfigResolver) => {
     if (!state().corrupt) await reconcile(state().settings, defaults(resolver));
@@ -119,7 +119,7 @@ async function createSettings(defaultResolver: EditableConfigResolver = defaultE
     await persist(candidate, raw, resolver);
     return get(resolver);
   });
-  return { initializeProviders, providersBlocked: () => state().corrupt, snapshot: () => state().settings, changes: SubscriptionRef.changes(current), get, update,
+  return { initializeProviders, migrationDrivers, providersBlocked: () => state().corrupt, snapshot: () => state().settings, changes: SubscriptionRef.changes(current), get, update,
     reload: (resolver = defaultResolver) => serial(async () => {
       const disk = await loadServerSettings(path, true);
       if (!disk.corrupt) await reconcile(disk.settings, defaults(resolver));

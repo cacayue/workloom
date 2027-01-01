@@ -1,5 +1,6 @@
 import { eventIterator, oc } from "@orpc/contract";
 import { z } from "zod";
+import { RUNTIME_MODES } from "../provider/provider-policy.ts";
 import { modelSelectionSchema, type ModelSelection } from "../provider/model-selection.ts";
 import { errorEnvelopeSchema } from "../shared/error.ts";
 import type { DeepReadonly } from "../shared/primitives.ts";
@@ -27,8 +28,11 @@ const presetSelectionSchema = modelSelectionSchema.extend({
   model: nonBlank,
 });
 
+export const presetRuntimeModeSchema = z.enum(RUNTIME_MODES);
+
 export const agentPresetSchema = z.object({
-  inheritTurnGrant: z.boolean().exactOptional(),
+  runtimeMode: presetRuntimeModeSchema.exactOptional(),
+  runtimeModeReselectionRequired: z.literal(true).exactOptional(),
   id: nonBlank,
   name: nonBlank,
   description: z.string(),
@@ -44,7 +48,8 @@ export const agentPresetSchema = z.object({
 export type AgentPreset = DeepReadonly<z.infer<typeof agentPresetSchema>>;
 
 export const saveAgentPresetBodySchema = z.object({
-  inheritTurnGrant: z.boolean().exactOptional(),
+  // Omit to keep an existing value; null explicitly clears it.
+  runtimeMode: presetRuntimeModeSchema.nullable().exactOptional(),
   // Omit id to create with a Host-generated ID; pass id only to update an existing preset (missing id rejects with NOT_FOUND).
   id: nonBlank.exactOptional(),
   name: nonBlank,

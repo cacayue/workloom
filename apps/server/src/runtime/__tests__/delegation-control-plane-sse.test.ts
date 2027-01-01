@@ -917,16 +917,23 @@ it("serves unified preset catalog and resolves preset targets from Host DB with 
         expect(roReady.body.presetSource?.presetName).toBe("Reviewer v2");
         expect(roReady.body.resolvedPolicy?.runtimeMode).toBe("read-only");
 
-        // Readonly worktree slot: requesting non-read-only mode is blocked with scope_not_enforceable.
+        const slotRequest = {
+          presetId: globalPreset.body.id,
+          inherited: { selection: { instanceId: "codex", model: "test" }, runtimeMode: "auto", interactionMode: "default" },
+          targetCwd: slotRes.body.checkoutPath,
+          projectId: project.id,
+          callerKind: "user_mention",
+        };
+        const inherited = await httpJson<{ status: string; resolvedPolicy?: { runtimeMode: string } }>(
+          url, "/api/presets/resolve-target", { method: "POST", body: JSON.stringify(slotRequest) },
+        );
+        expect(inherited.status).toBe(200);
+        expect(inherited.body.status).toBe("ready");
+        expect(inherited.body.resolvedPolicy?.runtimeMode).toBe("read-only");
+
         const roBlocked = await httpJson<{ status: string; issues: { code: string }[] }>(url, "/api/presets/resolve-target", {
           method: "POST",
-          body: JSON.stringify({
-            presetId: globalPreset.body.id,
-            inherited: { selection: { instanceId: "codex", model: "test" }, runtimeMode: "auto", interactionMode: "default" },
-            targetCwd: slotRes.body.checkoutPath,
-            projectId: project.id,
-            callerKind: "user_mention",
-          }),
+          body: JSON.stringify({ ...slotRequest, explicit: { runtimeMode: "auto" } }),
         });
         expect(roBlocked.status).toBe(200);
         expect(roBlocked.body.status).toBe("blocked");

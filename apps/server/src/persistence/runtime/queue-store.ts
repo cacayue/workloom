@@ -198,8 +198,11 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
         cancelNotificationBatch(db, head.id, at);
         return null;
       }
-      if (child && !("error" in result) && result.firstContext.policy.runtimeMode !== child.runtimeMode)
-        result = { error: { code: "Runtime:PolicyNotAllowed", message: "Delegation scope mismatch" } };
+      if (child && !("error" in result) && (
+        result.firstContext.policy.runtimeMode !== child.runtimeMode ||
+        (head.selection && executionTargetKey(result.firstContext.selection) !== executionTargetKey(head.selection))
+      ))
+        result = { error: { code: "Runtime:PolicyNotAllowed", message: "Delegation scope or target mismatch" } };
       if (child && restart && "error" in result) {
         settleDelegationCas(db, { delegationId: child.id, boundRunId: child.boundRunId!, boundAttemptId: child.boundAttemptId },
           { status: "interrupted", errorCode: "restartPreflightFailed", errorMessage: result.error.message }, at);
@@ -241,7 +244,7 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
       if (!row || (row.targetRunId !== null && !(action.kind === "cancel" && row.lastPreflightErrorJson?.code === "Runtime:OutcomeUnknown"))) throw new RuntimeError("Runtime:QueueConflict");
       if (managed && row.sourceKind !== "user") throw new RuntimeError("Thread:ReadOnly");
       if (managed && action.kind === "edit" && (
-        action.policy || action.executionMentions ||
+        action.policy || action.selection || action.executionMentions ||
         action.promptFragments?.some(f => f.kind === "preset" || f.kind === "crew" || f.kind === "child_thread" || f.kind === "target")
       ))
         throw new RuntimeError("Runtime:PolicyNotAllowed");
@@ -323,7 +326,6 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
               .where(and(eq(attempts.runId, runs.id), isNotNull(attempts.cancelRequestedAt)))))).get();
         if (!target || row.referencesJson?.length || hasSteerBlockingTarget(db, threadId, row) || !canSteerPrompt(row.prompt) ||
           (!row.selectionJson || executionTargetKey(row.selectionJson) !== executionTargetKey(target.context.selection)) ||
-          row.policyJson?.fullAccessPolicy !== target.context.policy.fullAccessPolicy ||
           row.policyJson?.runtimeMode !== target.context.policy.runtimeMode ||
           row.policyJson?.interactionMode !== target.context.policy.interactionMode)
           throw new RuntimeError("Runtime:SteerUnavailable");

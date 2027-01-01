@@ -4,9 +4,14 @@ import type { threadInputs } from "./schema.ts";
 
 export function toThreadInput(row: typeof threadInputs.$inferSelect): ThreadInput {
   const citationSource = userCitationSource(row);
+  const policy = row.policyJson;
   return {
     id: row.id, threadId: row.threadId, deliveryMode: row.deliveryMode, status: row.status,
-    position: row.position, prompt: row.prompt, selection: row.selectionJson, policy: row.policyJson,
+    position: row.position, prompt: row.prompt, selection: row.selectionJson,
+    policy: policy === null ? null : {
+      ...(policy.runtimeMode !== undefined && { runtimeMode: policy.runtimeMode }),
+      ...(policy.interactionMode !== undefined && { interactionMode: policy.interactionMode }),
+    },
     ...(citationSource && { citationSource }),
     ...(row.referencesJson && { references: row.referencesJson }),
     ...(row.promptFragmentsJson?.length && { promptFragments: row.promptFragmentsJson }),

@@ -8,7 +8,6 @@ const contextFields = {
   selection: modelSelectionSchema,
   policy: z.object({
     cwd: z.string(),
-    fullAccessPolicy: z.literal("turn").exactOptional(),
     runtimeMode: runtimeModeSchema,
     interactionMode: z.enum(["default", "plan"]),
     maxRuntimeMode: runtimeModeSchema.exactOptional(),

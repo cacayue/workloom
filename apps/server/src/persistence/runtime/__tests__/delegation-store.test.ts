@@ -95,7 +95,7 @@ describe("delegation-store and result notification schema", () => {
         .run(parentThreadId, at, at, JSON.stringify(key));
     })));
     await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
-      const db = yield* openSqliteDatabaseScoped({ dbPath, migrationsFolder });
+      const db = yield* openSqliteDatabaseScoped({ dbPath, migrationsFolder, permissionMigrationDrivers: new Map([["codex-default", "codex"]]) });
       const input = db.select().from(threadInputs).where(eq(threadInputs.id, "notice")).get();
       expect(input).toMatchObject({ status: "queued", delegationMetaJson: [key] });
       expect(db.$client.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
@@ -126,7 +126,7 @@ describe("delegation-store and result notification schema", () => {
     })));
     for (let boot = 0; boot < 2; boot++) {
       await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
-        const db = yield* openSqliteDatabaseScoped({ dbPath, migrationsFolder });
+        const db = yield* openSqliteDatabaseScoped({ dbPath, migrationsFolder, permissionMigrationDrivers: new Map([["codex-default", "codex"]]) });
         expect(createBoardStore(db).view(row.rootId)).toMatchObject({ cursor: 2, blocks: [row.block] });
         expect(db.select().from(boardRevisions).all()).toEqual([row]);
       })));

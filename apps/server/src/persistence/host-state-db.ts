@@ -53,10 +53,11 @@ function archiveLegacyDatabase(path: string) {
   }
 }
 
-export function makeHostStateDbLayer(dbPath: string, migrationsFolder = defaultFolder, measurement?: HostMeasurement, baseDir?: string) {
+export function makeHostStateDbLayer(dbPath: string, migrationsFolder = defaultFolder, measurement?: HostMeasurement, baseDir?: string, permissionMigrationDrivers?: ReadonlyMap<string, string>) {
   return Layer.effect(HostStateDb, Effect.gen(function* () {
     archiveLegacyDatabase(dbPath);
-    const db = yield* openSqliteDatabaseScoped({ dbPath, migrationsFolder });
+    const db = yield* openSqliteDatabaseScoped({ dbPath, migrationsFolder,
+      ...(permissionMigrationDrivers && { permissionMigrationDrivers }) });
     if (baseDir && dbPath !== ":memory:") openDeletionEvidence(db, baseDir);
     if (measurement) databaseMeasurements.set(db.$client, measurement);
     return db;

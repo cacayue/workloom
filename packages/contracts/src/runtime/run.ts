@@ -28,6 +28,8 @@ const runFields = {
   createdAt: timestamp,
   // Absent on Runs recorded before first-execution context was persisted.
   firstContext: firstExecutionContextSchema.exactOptional(),
+  continuationRuntimeMode: z.literal("approval-required").exactOptional(),
+  continuationBlocked: z.literal(true).exactOptional(),
 };
 
 export const runSchema = z.discriminatedUnion("status", [

@@ -6,7 +6,8 @@ import { composerChips } from "./composer-ergonomics";
 import { useDraftSaveError } from "./draft-persistence";
 import { exchangeDraft, type DraftContent } from "./send-draft";
 import { FrozenTarget } from "./project-input";
-import { updateThreadInput, useDraftStore, withoutCommand } from "./draft-store";
+import { pruneLegacyFrozenCommand } from "./legacy-draft-migration";
+import { discardPendingRetry, updateThreadInput, useDraftStore, withoutCommand } from "./draft-store";
 import {
   clearRewindNotice,
   onRewindDraftRecovered,
@@ -132,10 +133,12 @@ interface RecoveryExitProps {
   threadId: string | undefined;
   draftId: string | undefined;
   commandId: string;
+  retryInputId?: string | undefined;
   disabled: boolean;
+  onDiscarded?: (() => void) | undefined;
 }
 
-export function LeaveRecovery({ threadId, draftId, commandId, disabled }: RecoveryExitProps) {
+export function LeaveRecovery({ threadId, draftId, commandId, retryInputId, disabled, onDiscarded }: RecoveryExitProps) {
   const { t } = useTranslation("workbench");
   return <details>
     <summary className="cursor-pointer">{t("inputLeaveRecovery")}</summary>
@@ -143,7 +146,7 @@ export function LeaveRecovery({ threadId, draftId, commandId, disabled }: Recove
     <Button size="sm" disabled={disabled} onClick={event => {
       const editor = event.currentTarget.closest("article")?.querySelector<HTMLElement>("#message-input");
       if (draftId) {
-        const { drafts } = useDraftStore.getState();
+        const { drafts, legacyFrozenCommands } = useDraftStore.getState();
         const current = drafts[draftId];
         if (current?.phase !== "editing" || current.pending?.commandId !== commandId) return;
         // The former reservation might already belong to an accepted launch.
@@ -152,10 +155,19 @@ export function LeaveRecovery({ threadId, draftId, commandId, disabled }: Recove
         delete next.submitted;
         delete next.editedSinceSend;
         delete next.failure;
-        flushSync(() => useDraftStore.setState({ drafts: { ...drafts, [draftId]: next } }));
+        flushSync(() => useDraftStore.setState({
+          drafts: { ...drafts, [draftId]: next },
+          legacyFrozenCommands: pruneLegacyFrozenCommand(legacyFrozenCommands, "draft_pending", draftId, commandId),
+        }));
+      } else if (threadId && retryInputId) {
+        if (!discardPendingRetry(threadId, retryInputId, commandId)) return;
+        onDiscarded?.();
       } else if (threadId) {
+        const pruned = pruneLegacyFrozenCommand(useDraftStore.getState().legacyFrozenCommands, "thread_pending_command", threadId, commandId);
         updateThreadInput(threadId, input =>
           (input.pendingCommand?.commandId ?? input.commandId) === commandId ? withoutCommand(input) : input);
+        useDraftStore.setState({ legacyFrozenCommands: pruned });
+        onDiscarded?.();
       }
       if (editor?.isConnected) editor.focus();
       else if (draftId && document.activeElement === document.body) document.getElementById("message-input")?.focus();

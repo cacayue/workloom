@@ -1,3 +1,4 @@
+import { mountedInstructions } from "../../mcp/mcp-session-registry.ts";
 import { writeExtension } from "./extensions.ts";
 import insights from "./insights-extension.ts";
 import { mountExtension, type ResolveTools } from "./orchestration-extension.ts";
@@ -50,12 +51,14 @@ export function connect(
     ]).pipe(
       Effect.mapError(() => failure("无法准备 Pi 扩展")),
     );
+    // The append-system-prompt flag belongs to this Pi process, not the saved transcript.
+    const guidance = mount && (mountedInstructions(mount) ?? mount.staticInstructions);
     const args = [
       "--mode",
       "rpc",
       "--no-extensions",
       ...extensions.flatMap(path => ["-e", path]),
-      ...(mount?.staticInstructions ? ["--append-system-prompt", mount.staticInstructions] : []),
+      ...(guidance ? ["--append-system-prompt", guidance] : []),
       ...(file ? ["--session", file] : ["--no-session"]),
       ...(mode === "configuration" ? [
         "--no-tools", "--no-mcp", "--no-skills", "--no-context-files",

@@ -13,6 +13,7 @@ import { ProposalCard } from "./proposal-card";
 import { PromptActions } from "./prompt-actions";
 import { ThreadRewind } from "./thread-rewind";
 import { useDraftStore } from "./draft-store";
+import { LeaveRecovery } from "./recovery-exit";
 import type { RetryInput } from "./use-turn-retry";
 import { executionTargetKey, type ContinuationMeta, type ExecutionMentionMarkerEntry, executionMentionKey, extractExecutionRefsFromFragments } from "@workloom/contracts";
 import { groupRuns, mergeTurn } from "./stream-merge";
@@ -410,9 +411,10 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
       command.commandId === draft?.pendingMessage?.runId && input?.prompt === command.prompt
       ? command.commandId : run.id;
   });
-  const retryPending = useDraftStore(state =>
-    Boolean(input && state.threadInputs[threadId]?.pendingRetries?.[input.id]),
+  const pendingRetryCommandId = useDraftStore(state =>
+    input ? state.threadInputs[threadId]?.pendingRetries?.[input.id]?.commandId : undefined,
   );
+  const retryPending = Boolean(pendingRetryCommandId);
   const suffix = turn.target && "\n\n@Agent " + JSON.stringify({ target: turn.target });
   const visiblePrompt = (text: string) => suffix && text.endsWith(suffix) ? text.slice(0, -suffix.length) : text;
   const turnInputsById = new Map<string, ThreadInput>();
@@ -922,7 +924,14 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
         </div>
       </Dialog>
     )}
-    {retryPending && <output className="block text-xs text-secondary">{t("turnRetryPending")} · {t("turnReplayHint")}</output>}
+    {retryPending && (
+      <div className="space-y-1 text-xs text-secondary">
+        <output className="block">{t("turnRetryPending")} · {t("turnReplayHint")}</output>
+        {input?.id && pendingRetryCommandId && (
+          <LeaveRecovery threadId={threadId} draftId={undefined} retryInputId={input.id} commandId={pendingRetryCommandId} disabled={false} />
+        )}
+      </div>
+    )}
     {onOpenReview && !answer && run.status === "failed" && retry &&
       <div className="flex flex-wrap items-center gap-2">
         <Button size="xs" variant="outline" data-retry-input={input?.id} onClick={retry} aria-description={retryPending ? t("turnReplayHint") : undefined}>

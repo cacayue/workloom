@@ -241,6 +241,7 @@ export const runs = sqliteTable("runs", {
   threadId: text("thread_id").notNull().references(() => threads.id),
   status: text("status", { enum: RUN_STATUSES }).notNull(),
   firstContextJson: text("first_context_json", { mode: "json" }).$type<FirstExecutionContext>().notNull(),
+  continuationRuntimeMode: text("continuation_runtime_mode", { enum: ["approval-required", "blocked"] }),
   createdAt: text("created_at").notNull(),
   startedAt: text("started_at"),
   finishedAt: text("finished_at"),
@@ -459,7 +460,8 @@ export const delegationAuditEvents = sqliteTable("delegation_audit_events", {
 ]);
 
 export const agentPresets = sqliteTable("agent_presets", {
-  inheritTurnGrant: integer("inherit_turn_grant", { mode: "boolean" }).notNull().default(false),
+  runtimeMode: text("runtime_mode", { enum: RUNTIME_MODES }),
+  runtimeModeReselectionRequired: integer("runtime_mode_reselection_required", { mode: "boolean" }).notNull().default(false),
   id: text("id").notNull().primaryKey(),
   name: text("name").notNull(),
   description: text("description").notNull(),

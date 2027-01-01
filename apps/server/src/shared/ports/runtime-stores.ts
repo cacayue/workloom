@@ -6,13 +6,14 @@ import type { ConversationInsightsStore } from "./conversation-insights.ts";
 import type { HistoryRound, ThreadExecutionOutcomes } from "@workloom/contracts";
 import type { BoardCaller, WorkingBoardStore } from "./working-board.ts";
 import type { ThreadHistory } from "./thread-history.ts";
-import type { DelegationStore } from "./delegations.ts";
+import type { DelegationStore, MemberFollowUpAuthority } from "./delegations.ts";
 import type { ExecutionPresetsStore } from "./execution-presets.ts";
 import type { ProviderUsageObservation } from "@workloom/provider-core";
 
 import { Context } from "effect";
 import type {
   AcceptSendResult, ResumeResult, ResumeTarget, QueueAction, ThreadInput,
+  MemberFollowUpReceipt,
   AttemptDispatch,
   AttemptTrace, TraceQuery,
   AttemptId,
@@ -85,6 +86,7 @@ export interface SendCommandStore {
     readonly at: IsoDateTime;
   }, markCreated?: () => void) => LaunchThreadResult;
   readonly applyGeneratedTitle: (inputId: string, prompt: string, title: string, at: IsoDateTime) => void;
+  readonly readFollowUpReceipt: (threadId: string, commandId: string) => MemberFollowUpReceipt | null;
   readonly lookup: (key: Pick<SendCommandInput, "scope" | "commandId">) => {
     readonly steerFailed?: boolean;
     readonly steerUnconfirmed?: boolean;
@@ -94,7 +96,7 @@ export interface SendCommandStore {
   /** Recheck the receipt, active run, and queue state in the same transaction as the acceptance writes. */
   readonly accept: (input: {
     readonly steerRunId?: string;
-    readonly followUp?: { parentThreadId: string; parentRunId: string; userMode?: FirstExecutionContext["policy"]["runtimeMode"]; agentFollowUp?: boolean };
+    readonly followUp?: { parentThreadId: string; parentRunId: string; userMode?: FirstExecutionContext["policy"]["runtimeMode"]; authority?: MemberFollowUpAuthority; agentFollowUp?: boolean };
     readonly command: SendCommandInput;
     /** SHA-256 fingerprint of the user-controlled payload (persisted in `command_receipts.payload_hash`). */
     readonly payloadFingerprint: string;

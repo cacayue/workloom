@@ -18,12 +18,13 @@ import { ApiClientError, apiQuery } from "@/api/orpc-client";
 import { withSendClick } from "@/api/send-measurement";
 import { slotsQuery, threads } from "./api";
 import { setLastRuntimeMode, setQueueEdit, saveBeforeSend, rememberModelOptions, editDraft, editDraftInput, emptyThreadInput, generalBinding, promoteDraft, rememberProject, updateThreadInput, useDraftStore, withoutCommand, commitAcceptedSend, type CrewMixSelection } from "./draft-store";
+import { hasLegacyFrozenCommand } from "./legacy-draft-migration";
 import type { JSONContent } from "@tiptap/core";
 import { queuedDocument } from "./reference-clipboard";
 import { composerChips, docHasCitationBlock, extractExecutionMentionRefs, extractSessionPromptHistory, syncCrewMixWithDoc } from "./composer-ergonomics";
 import type { ComposerSubmission } from "./tiptap-composer";
 import { useDraftSaveError } from "./draft-persistence";
-import { draftPolicy, originalDoc, recoverSubmission, startNextDraft } from "./send-draft";
+import { originalDoc, recoverSubmission, startNextDraft } from "./send-draft";
 import { useTurnRetry } from "./use-turn-retry";
 import type { ComposerPrimaryActionProps } from "./composer-primary-action";
 import { composerAction, STOP_COOLDOWN_MS, STOP_TIMEOUT_MS, type ComposerRunControl } from "./composer-action";
@@ -163,19 +164,21 @@ export function useConversationController({ model, actions, stream }: {
   const hasPresetBaseline = localDraft ? Boolean(localDraft.mainPresetId) : presetBaseline !== undefined;
   const baselineSelection = presetBaseline !== undefined ? presetBaseline?.selection
     : localDraft ? defaultBaseSelection : lastRun?.firstContext?.selection ?? inherited?.selection ?? defaultBaseSelection;
-  const previousMode = lastContextRun?.firstContext?.policy.runtimeMode ?? inherited?.policy.runtimeMode;
+  const historyPreviousMode = lastContextRun?.firstContext?.policy.runtimeMode ?? inherited?.policy.runtimeMode;
+  const previousMode = lastContextRun?.continuationRuntimeMode ?? historyPreviousMode;
   const baselineMode = localDraft || presetBaseline !== undefined ? presetBaseline?.runtimeMode ?? defaultBaseMode
     : previousMode ?? defaultBaseMode;
   const frozen = localDraft ? (localDraft.editedSinceSend ? undefined : localDraft.pending) : draft.editedSinceSend ? undefined : draft.pendingCommand;
+  const legacyBlocked = !frozen && Boolean((localDraft ?? draft).legacyPermission);
+  const continuationBlocked = !localDraft && !frozen && !draft.runtimeMode && lastContextRun?.continuationBlocked === true;
+  const reselectionRequired = legacyBlocked || continuationBlocked;
   const rawSelection = frozen?.selection ?? (localDraft ?? draft).selection ?? baselineSelection;
   const currentProvider = providers.find(provider => provider.instanceId === rawSelection?.instanceId);
   const supported = currentProvider?.supportedRuntimeModes ?? [];
   const allowed = allowedRuntimeModes(supported, slot?.readonly ? "read-only" : undefined);
   const threadMode = draft.runtimeMode ?? (presetBaseline !== undefined ? baselineMode : previousMode ?? rememberedMode);
   const mode = frozen ? frozen.policy?.runtimeMode ?? THREAD_RUNTIME_MODE : slot?.readonly ? "read-only"
-    : localDraft ? localDraft.runtimeMode ?? defaultBaseMode : threadMode;
-  const fullAccessPolicy = draft.runtimeMode !== undefined || presetBaseline !== undefined
-    ? draft.fullAccessPolicy : lastContextRun?.firstContext?.policy.fullAccessPolicy;
+    : localDraft ? localDraft.runtimeMode ?? presetBaseline?.runtimeMode ?? defaultBaseMode : threadMode;
   // A promoted summary admits this thread, but carries no execution policy yet.
   const awaitingThread = !localDraft && (!snapshot || stream.seeded);
   const policyFailed = (!localDraft && error) || (binding?.worktreeId && slotsRead.isError);
@@ -232,14 +235,15 @@ export function useConversationController({ model, actions, stream }: {
   const steerProvider = providers.find(p => p.instanceId === ctx?.selection.instanceId);
   const steerReady = !!ctx && !!steerProvider?.supportsSteer && !!runningRunId(thread) && thread?.queueState !== "paused";
   const mainPresetId = localDraft ? (localDraft.mainPresetId ?? null) : null;
-  function setMainPresetId(presetId: string | null, presetSelection?: ModelSelection) {
+  function setMainPresetId(presetId: string | null, presetSelection?: ModelSelection, presetRuntimeMode?: typeof mode) {
     if (!localDraft) return;
     editDraft(localDraft.id, {
       mainPresetId: presetId,
-      presetBaseline: presetId && presetSelection ? { selection: presetSelection, runtimeMode: defaultBaseMode } : undefined,
+      presetBaseline: presetId && presetSelection
+        ? { selection: presetSelection, ...(presetRuntimeMode !== undefined && { runtimeMode: presetRuntimeMode }) }
+        : undefined,
       selection: presetSelection,
-      runtimeMode: defaultBaseMode,
-      fullAccessPolicy: undefined,
+      runtimeMode: presetRuntimeMode ?? defaultBaseMode,
     });
   }
   const emptyCrewMix: CrewMixSelection = { baseCrewId: null, selectedPresetIds: [] };
@@ -248,15 +252,18 @@ export function useConversationController({ model, actions, stream }: {
     if (localDraft) editDraft(localDraft.id, { crewMix: next });
     else if (id && !edit) updateThreadInput(id, input => ({ ...editInput(input), crewMix: next }));
   }
-  function undoOverride(presetSelection?: ModelSelection) {
+  function undoOverride(presetSelection?: ModelSelection, presetRuntimeMode?: typeof mode) {
     if (localDraft) {
       editDraft(localDraft.id, {
         selection: presetSelection,
-        runtimeMode: defaultBaseMode,
-        fullAccessPolicy: undefined,
+        runtimeMode: presetRuntimeMode ?? defaultBaseMode,
       });
     } else if (id) {
-      updateThreadInput(id, input => ({ ...editInput(input), selection: undefined, runtimeMode: undefined, fullAccessPolicy: undefined }));
+      updateThreadInput(id, input => {
+        const next = { ...editInput(input), selection: undefined, runtimeMode: undefined };
+        delete next.legacyPermission;
+        return next;
+      });
     }
   }
   const chipDoc = (edit ?? localDraft ?? draft).chipDoc;
@@ -264,6 +271,9 @@ export function useConversationController({ model, actions, stream }: {
   const attachments = (edit ? edit.attachments : localDraft ? localDraft.attachments : draft.attachments) ?? [];
   function clearDraftFailure() {
     if (failure?.kind === "sendRejected" || failure?.kind === "sendUnconfirmed") setFailure(null);
+  }
+  function clearCommandFailure(commandId: string) {
+    if (failure?.commandId === commandId) setFailure(null);
   }
   function changeAttachments(change: (items: AttachmentRef[]) => AttachmentRef[]) {
     const state = useDraftStore.getState();
@@ -313,7 +323,7 @@ export function useConversationController({ model, actions, stream }: {
   const awaitingDefaults = localDraft && !localDraft.pending && (!settings || (project?.repositoryIdentity && !localDraft.environmentInitialized && !localDraft.isolateInWorktree && !localDraft.binding.worktreeId && (settings.projectOverrides[project.id]?.defaultThreadEnvMode ?? settings.defaultThreadEnvMode) === "worktree"));
   const unsaved = useDraftSaveError(state => state === "unsaved");
   const sendBlocked = !!(unsaved || awaitingDefaults || sending || pending || settling || staleEdit || requests.length || policyState ||
-      slotInvalid || slotUnknown || (!localDraft?.pending && !draft.pendingCommand && (!modeAllowed || !currentModel || staleOptions)));
+      slotInvalid || slotUnknown || (!localDraft?.pending && !draft.pendingCommand && (reselectionRequired || !modeAllowed || !currentModel || staleOptions)));
   const held = heldRunId(thread);
   const resume = thread && snapshot && !thread.settledAt && (!activeRun || held)
     ? resumeTarget(snapshot, thread, queued, held ?? null)
@@ -322,8 +332,10 @@ export function useConversationController({ model, actions, stream }: {
   const cancelHeld = !!held;
   const instructionOnly = resume?.kind === "manual_resume" && !!snapshot && cancelledBeforeStart(snapshot);
   const original = snapshot && thread && originalRunTarget(snapshot, thread, queued);
+  const resumeSourceRun = resume && "sourceRunId" in resume ? snapshot?.runs.find(run => run.id === resume.sourceRunId) : undefined;
+  const resumeBlocked = Boolean(continuationBlocked || resumeSourceRun?.continuationBlocked);
   const turnResumeControl: TurnResumeControl | undefined =
-    snapshot && !error && !stopping && !cooldown && !runState && !pending && !edit && !requests.length && !settling
+    snapshot && !error && !stopping && !cooldown && !runState && !pending && !edit && !requests.length && !settling && !resumeBlocked
       ? original ? { sourceRunId: original.sourceRunId, invoke: () => void continueThread(original) }
         : instructionOnly && resume?.kind === "manual_resume" && !recoveryId && !sendBlocked
           ? { sourceRunId: resume.sourceRunId, instructionOnly: true, invoke: () => void continueThread(resume) }
@@ -331,8 +343,9 @@ export function useConversationController({ model, actions, stream }: {
       : undefined;
   const runControl: ComposerRunControl | undefined = stopping || cooldown ? undefined
     : runId && (runState === "running" || queuedRunInput || stopTimedOut) ? { mode: "stop", target: cancelHeld ? "held:" + runId : runId, cancelHeld, invoke: stop }
-    : resume && resumeKey && !runState && !edit && !recoveryId && !sendBlocked && (resume.kind === "paused_queue" || !original)
-      ? { mode: "resume", target: resumeKey, invoke: () => void continueThread() }
+    : resume && resumeKey && !runState && !edit && !recoveryId && !sendBlocked && !resumeBlocked && (resume.kind === "paused_queue" || !original)
+      ? { mode: "resume", target: resumeKey, invoke: () => void continueThread(),
+        ...(resume.kind === "manual_resume" && { manual: instructionOnly ? "instruction" : "run" }) }
       : undefined;
   const citationSupported = snapshot?.citationVersion === CITATION_VERSION;
   const action = (invert: boolean, content: Pick<ComposerSubmission, "prompt" | "chipDoc"> = { prompt, chipDoc }, inputBlocked = false): ComposerPrimaryActionProps => {
@@ -345,11 +358,12 @@ export function useConversationController({ model, actions, stream }: {
     const hasSteerBlockingChip = composerChips(content.chipDoc).some(
       chip => chip.kind === "thread" || chip.kind === "preset" || chip.kind === "crew" || chip.kind === "child_thread" || chip.kind === "target",
     );
+    const runningMode = running?.continuationRuntimeMode ?? ctx?.policy.runtimeMode;
     return composerAction({
       runState, stopping, cooldown, stopUnconfirmed: stopTimedOut, prompt: content.prompt, hasAttachments: !!attachments.length,
       hasCitations: docHasCitationBlock(content.chipDoc), preference, editing: !!edit,
       blocked: sendBlocked || inputBlocked,
-      steerCompatible: !hasSteerBlockingChip && steerReady && !!ctx && !!selection && executionTargetKey(ctx.selection) === executionTargetKey(selection) && ctx.policy.runtimeMode === mode && ctx.policy.fullAccessPolicy === draftPolicy(mode, fullAccessPolicy).fullAccessPolicy && ctx.policy.interactionMode === "default",
+      steerCompatible: !reselectionRequired && !running?.continuationBlocked && !hasSteerBlockingChip && steerReady && !!ctx && !!selection && executionTargetKey(ctx.selection) === executionTargetKey(selection) && runningMode === mode && ctx.policy.interactionMode === "default",
       pausedQueue: thread?.queueState === "paused" && queued.length > 0,
       interrupted: resume?.kind === "manual_resume" && !instructionOnly && !original, settled: !!thread?.settledAt,
     }, invert);
@@ -503,6 +517,11 @@ export function useConversationController({ model, actions, stream }: {
     }
     if (!thread || !id || bindingBlocked) return;
     if (draft.pendingCommand) {
+      if (hasLegacyFrozenCommand(useDraftStore.getState().legacyFrozenCommands, "thread_pending_command", id, draft.pendingCommand.commandId)) {
+        // Legacy frozen full-access command must have its receipt verified before any replay.
+        setUnverified(draft.pendingCommand.commandId);
+        return;
+      }
       if (pending) return;
       setPending("verify");
       try {
@@ -554,7 +573,7 @@ export function useConversationController({ model, actions, stream }: {
         return { kind: "child_thread" as const, childThreadId: ref.childThreadId, label: chipLabels.get(`child_thread:${ref.childThreadId}`) ?? ref.childThreadId };
       });
       const command = draft.pendingCommand ?? (selection && submission && {
-        commandId, prompt: submission.prompt, selection, policy: draftPolicy(mode, fullAccessPolicy),
+        commandId, prompt: submission.prompt, selection, policy: { runtimeMode: mode },
         ...(deliveryMode && { deliveryMode }), attachments,
         ...(submission.promptFragments && { promptFragments: submission.promptFragments }),
       });
@@ -691,11 +710,16 @@ export function useConversationController({ model, actions, stream }: {
     }
   }
   function setMode(value: typeof mode) {
-    const permission = { runtimeMode: value, fullAccessPolicy: value === "full-access" ? "turn" as const : undefined };
+    if (value === mode && !reselectionRequired) return;
+    const permission = { runtimeMode: value };
     if (localDraft) editDraftInput(localDraft.id, permission);
     else {
       if (id && draft.pendingCommand) clearDraftFailure();
-      if (id) updateThreadInput(id, input => ({ ...editInput(input), ...permission }));
+      if (id) updateThreadInput(id, input => {
+        const next = { ...editInput(input), ...permission };
+        delete next.legacyPermission;
+        return next;
+      });
       if (!presetBaseline && !draft.selection && !draft.runtimeMode) setLastRuntimeMode(value);
     }
   }
@@ -722,7 +746,11 @@ export function useConversationController({ model, actions, stream }: {
     if (draft.pendingCommand) clearDraftFailure();
     if (!localDraft?.mainPresetId && !presetBaseline) rememberModelOptions(selection);
     if (localDraft) editDraftInput(localDraft.id, { selection });
-    else if (id) updateThreadInput(id, input => ({ ...editInput(input), selection }));
+    else if (id) updateThreadInput(id, input => {
+      const next = { ...editInput(input), selection };
+      delete next.legacyPermission;
+      return next;
+    });
   }
   const { pendingMessage: draftPendingMessage } = draft;
   const pendingMessage = useMemo(() => id && draftPendingMessage ? { ...draftPendingMessage, threadId: id } : undefined,
@@ -752,10 +780,25 @@ export function useConversationController({ model, actions, stream }: {
         queryFn: async ({ signal }) => extractSessionPromptHistory(await threads.snapshot(id, signal, false)) });
     } catch { setNotice({ id, text: t("retryHistory") }); return []; }
   } : undefined;
+  const explicitMode = (localDraft ? localDraft.runtimeMode : draft.runtimeMode);
+  const permissionMenu = {
+    baseline: baselineMode,
+    projectDefault: presetBaseline?.runtimeMode === undefined && Boolean(binding?.projectId && settings?.projectOverrides[binding.projectId]?.defaultRuntimeMode),
+    explicitSelected: explicitMode !== undefined && explicitMode !== baselineMode,
+    effectiveMode: !reselectionRequired && modeAllowed ? mode : undefined,
+    reselectionRequired,
+    statusNote: reselectionRequired
+      ? t("policyLegacyBlocked")
+      : lastContextRun?.continuationRuntimeMode &&
+          lastContextRun.continuationRuntimeMode !== lastContextRun.firstContext?.policy.runtimeMode
+        ? t("policyLegacyConverted")
+        : undefined,
+    showSameSelectionHint: true,
+  };
   return {
     layout: { missing, t, tErr, error, projectsFailed, renderReconnectError, navigationKey, entries, localDraft, thread, lifecycleTarget, isSettled, settling, pending, settleBlocked, changeLifecycle, project, fallbackProject, contextDisabled, selectProject },
     transcript: { stop, id, onForked, prompt, retryTurn, providers, notices, live: live ?? null, snapshot, isStopping, pendingMessage, requests, requestsReady, refresh, lastContextRun, turnResumeControl },
-    composer: { runControl, citationSupported, scopedApproval: currentProvider?.driver === "antigravity" && fullAccessPolicy !== "turn", policyState, retryOptions, recoveryId, bindingBlocked, unverified, sendBlocked, chipDoc, mainPresetId, hasPresetBaseline, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl: workspaceBranchControl, selectSlot, slotInvalid, workspaceProbeFailed, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, onNativeEdit, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed },
+    composer: { runControl, citationSupported, previousMode: historyPreviousMode, permissionMenu, policyState, retryOptions, recoveryId, bindingBlocked, unverified, clearCommandFailure, sendBlocked, chipDoc, mainPresetId, hasPresetBaseline, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl: workspaceBranchControl, selectSlot, slotInvalid, workspaceProbeFailed, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, onNativeEdit, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed },
     queue: { resumeKey, held, resumeQueue: resume?.kind === "paused_queue" ? () => void continueThread(resume) : undefined, queued, ctx, steerReady, stopping, cooldown, activeRun, mutate, editQueued },
   };
 }

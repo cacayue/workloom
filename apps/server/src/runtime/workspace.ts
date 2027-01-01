@@ -229,6 +229,7 @@ export function createWorkspace(store: WorkspaceStore, settings?: () => ServerSe
       if (binding.projectId === null) return null;
       if (!project || project.status !== "active" ||
           (binding.worktreeId !== null && slot?.projectId !== project.id)) throw unavailable();
+      if (slot?.readonly && mode !== "read-only") throw new RuntimeError("Runtime:PolicyNotAllowed");
       const root = slot?.checkoutPath ?? project.workspaceRoot;
       const git = await inspectCheckout(root, project, mode);
       return { root, branch: git?.branch ?? null, head: git?.head ?? null };

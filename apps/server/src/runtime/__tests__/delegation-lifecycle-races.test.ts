@@ -1,5 +1,6 @@
 import { DELEGATION_ACTIVE_STATUSES } from "../../shared/ports/delegations.ts";
 import type { ProviderAdapter, ProviderSessionEvent } from "@workloom/provider-core";
+import { createExecutionPresetsStore } from "../../persistence/runtime/execution-presets-store.ts";
 import { HostStateDb } from "../../persistence/host-state-db.ts";
 import { sqliteRuntimeStoresLayer } from "../../persistence/runtime/sqlite-runtime-stores.ts";
 import { ProviderRegistry } from "../../providers/provider-registry.ts";
@@ -444,7 +445,10 @@ const checkActualTarget = (scenario: typeof attemptScenarios[number]) => Effect.
     now: () => later,
   });
 
-  const presetSource = { presetId: "preset-amber", presetName: "Amber", presetUpdatedAt: at };
+  const preset = createExecutionPresetsStore(db).savePreset({
+    name: "Amber", description: "Inspect files", selection: context.selection, skills: [{ name: "method-skill" }],
+  }, at)!;
+  const presetSource = { presetId: preset.id, presetName: preset.name, presetUpdatedAt: preset.updatedAt };
   const admitWithPreset = (requestKey: string) => store.admit({
     parentThreadId: "parent",
     parentRunId: parent.runId,

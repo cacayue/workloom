@@ -30,7 +30,7 @@ import type { ThreadBinding, ThreadSummary } from "@workloom/contracts";
 import { ChartColumn, Activity, MessageSquare, Moon, Settings, Sun } from "lucide-react";
 import { useUiStore } from "@/stores/ui-store";
 import { ManagedConversation as Conversation } from "./managed-conversation";
-import { bindUnboundDraft, discardDraft, draftHasUserContent, generalBinding, openOrReuseDraft, useDraftStore } from "@/features/thread/draft-store";
+import { applyLegacyPermissionMigration, bindUnboundDraft, discardDraft, draftHasUserContent, generalBinding, openOrReuseDraft, useDraftStore } from "@/features/thread/draft-store";
 import { useThreadAdmission } from "@/features/thread/thread-admission";
 import { useThreadIndex } from "@/features/thread/thread-index";
 import { useHostStatus } from "@/features/host/api";
@@ -196,6 +196,10 @@ export function WorkbenchShell() {
   const [usageOpen, setUsageOpen] = useState(false);
   const settingsOpen = useUiStore(state => state.settingsOpen);
   const providerList = useQuery(providersQueryOptions());
+  useEffect(() => {
+    if (!providerList.isSuccess) return;
+    applyLegacyPermissionMigration(providerList.data.providers);
+  }, [providerList.isSuccess, providerList.data]);
   const [viewport] = useState(() => window.matchMedia("(width < 768px)"));
   const [overlayViewport] = useState(() => window.matchMedia("(width < 1024px)"));
   const narrow = useBreakpoint(viewport);

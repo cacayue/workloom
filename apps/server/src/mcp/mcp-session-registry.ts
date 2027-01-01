@@ -32,6 +32,10 @@ export function mountedDefinitions(mount: ProviderOrchestrationMcpMount) {
   return issuers.get(mount)?.resolveTools(mount);
 }
 
+export function mountedInstructions(mount: ProviderOrchestrationMcpMount) {
+  return issuers.get(mount)?.resolveInstructions(mount);
+}
+
 export const MCP_PATH = "/mcp/orchestration";
 
 export interface McpIdentity {
@@ -77,6 +81,11 @@ export class McpSessionRegistry {
   resolveTools(mount: ProviderOrchestrationMcpMount) {
     const session = this.lookup(mount.bearerToken);
     if (session && issuers.get(mount) === this) return this.definitions(session.scope);
+  }
+
+  resolveInstructions(mount: ProviderOrchestrationMcpMount) {
+    const session = this.lookup(mount.bearerToken);
+    if (session && issuers.get(mount) === this) return this.activeProfiles[session.scope].instructions;
   }
 
   // Unknown names retain the protocol's role-specific error handling.

@@ -244,6 +244,10 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
         runtimeResponse(() => host.queueAction(params.threadId, params.inputId, body, context.signal))),
       cancelRun: threads.cancelRun.handler(({ input: { params } }) =>
         runtimeResponse(() => host.cancelRun(params.threadId, params.runId))),
+      previewMemberFollowUpPolicy: threads.previewMemberFollowUpPolicy.handler(({ input: { params, body } }) =>
+        facadeResponse(() => host.orchestration.facade.previewMemberFollowUpPolicy(params.threadId, params.childThreadId, body))),
+      readMemberFollowUpReceipt: threads.readMemberFollowUpReceipt.handler(({ input: { params } }) =>
+        facadeResponse(() => host.orchestration.facade.readMemberFollowUpReceipt(params.threadId, params.childThreadId, params.commandId))),
       sendFollowUp: threads.sendFollowUp.handler(({ input: { params, body }, context }) => {
         context.validated?.();
         return facadeResponse(() => host.orchestration.facade.sendFollowUp(params.threadId, body));

@@ -4,6 +4,7 @@
 
 ## 当前计划
 - [对话选文引用与批注 · 方案 A](2027-01-01-selection-citation/PLAN.md) · [P0 先清理旧引用](2027-01-01-selection-citation/PLAN.md#p0-先清理旧引用) · [规划工作项](../work/selection-citation-plan.md)
+- [父子代理运行权限与统一菜单](2027-01-01-permissions/PLAN.md) · [实施顺序](2027-01-01-permissions/PLAN.md#实施顺序) · [规划工作项](../work/unified-permissions-plan.md) · [普通评审方案 A](../work/delegation-review-mode.md)
 - [会话分叉核心重构 · 方案 B](2026-12-31-branch-history/PLAN.md) · [独立验收](2026-12-31-branch-history/PLAN.md#独立验收) · [规划工作项](../work/branch-history-plan.md)
 - [执行记录与结果判定重构](2026-12-29-execution-outcomes/PLAN.md) · [六个交付单元](2026-12-29-execution-outcomes/PLAN.md#六个交付单元) · [规划工作项](../work/execution-outcomes-plan.md)
 - [架构收敛与渐进迁移](2026-12-27-architecture/PLAN.md) · [20 类普查与处置](2026-12-27-architecture/survey.md) · [恢复合同](2026-12-27-architecture/state-and-recovery.md) · [P0 基线](2026-12-27-architecture/baseline.md) · [研究追踪](2026-12-27-architecture/traceability.md) · [文件迁移](2026-12-27-architecture/migration.md) · [46 项验收](2026-12-27-architecture/acceptance.md) · [规划工作项](../work/m1.10-architecture-plan.md)

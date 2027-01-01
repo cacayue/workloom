@@ -6,10 +6,14 @@ import type { AssistantRenderer } from "./configuration-assistant";
 import { instanceHint, instanceLabel } from "@/lib/provider-label";
 import { ProviderSetup } from "@/features/thread/project-input";
 import { findReasoningDescriptor } from "@/features/thread/composer-options";
+import { PermissionMenu } from "@/features/thread/permission-toolbar";
+import { inputPermissionLabel } from "@/features/thread/permission-copy";
 import { optionEffort, presetSkillRef, sameSkill } from "./preset-selection";
 import { Input } from "@base-ui/react/input";
 import { Menu } from "@base-ui/react/menu";
 import {
+  delegationModes,
+  getProviderSnapshotUnavailableReason,
   isReasoningOptionId,
   saveAgentPresetBodySchema,
   type ProviderOptionSelections,
@@ -19,6 +23,7 @@ import {
   type PresetRepairPath,
   type PresetSkillRef,
   type Project,
+  type RuntimeMode,
   type SaveAgentPresetBody,
   type ServerProvider,
 } from "@workloom/contracts";
@@ -38,7 +43,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge, StatusDot } from "@/components/ui/badge";
 import { Banner } from "@/components/ui/banner";
@@ -222,6 +227,13 @@ export function PresetListView({
                             </span>
                           </Badge>
                         )}
+                        {preset.runtimeModeReselectionRequired ? (
+                          <Badge tone="amber">{t("presetReselectBadge")}</Badge>
+                        ) : preset.runtimeMode ? (
+                          <Badge tone={preset.runtimeMode === "full-access" ? "amber" : "neutral"}>
+                            {t("policyDefaultPrefix")} · {t(inputPermissionLabel(preset.runtimeMode, true))}
+                          </Badge>
+                        ) : null}
                         {scopeProject && <Badge tone="neutral" truncate>{scopeProject}</Badge>}
                       </div>
 
@@ -305,8 +317,11 @@ export function PresetListView({
                                 <span>{t("presetEditButton")}</span>
                               </Menu.Item>
                               <Menu.Item
+                                disabled={preset.runtimeModeReselectionRequired === true}
+                                title={preset.runtimeModeReselectionRequired ? t("presetDuplicateBlockedHint") : undefined}
                                 className={menuItemClass}
                                 onClick={() => {
+                                  if (preset.runtimeModeReselectionRequired) return;
                                   setOpenMenuId(null);
                                   onDuplicatePreset(preset.id);
                                 }}
@@ -368,7 +383,6 @@ export interface PresetEditorViewProps {
 }
 
 interface PresetDraft {
-  readonly inheritTurnGrant: boolean;
   readonly id?: string | undefined;
   readonly name: string;
   readonly description: string;
@@ -376,6 +390,8 @@ interface PresetDraft {
   readonly instanceId: string;
   readonly model: string;
   readonly options: ProviderOptionSelections;
+  readonly runtimeMode?: RuntimeMode | undefined;
+  readonly runtimeModeReselectionRequired?: boolean | undefined;
   readonly skills: readonly PresetSkillRef[];
   readonly prompt: string;
   readonly refs: readonly string[];
@@ -410,12 +426,13 @@ function buildDraftFromPreset(
     const inherited = resolveDefaultModelSelection(defaultSelection, providers);
     return {
       name: "",
-      inheritTurnGrant: true,
       description: "",
       projectId: activeProjectId,
       instanceId: inherited.instanceId,
       model: inherited.model,
       options: inherited.options ?? [],
+      runtimeMode: undefined,
+      runtimeModeReselectionRequired: false,
       skills: [],
       prompt: "",
       refs: [],
@@ -424,12 +441,13 @@ function buildDraftFromPreset(
   return {
     id: preset.id,
     name: preset.name,
-    inheritTurnGrant: preset.inheritTurnGrant === true,
     description: preset.description,
     projectId: preset.projectId ?? null,
     instanceId: preset.selection.instanceId,
     model: preset.selection.model,
     options: preset.selection.options ?? [],
+    runtimeMode: preset.runtimeMode,
+    runtimeModeReselectionRequired: preset.runtimeModeReselectionRequired === true,
     skills: preset.skills ?? [],
     prompt: preset.prompt ?? "",
     refs: preset.refs ?? [],
@@ -560,7 +578,7 @@ function usePresetDraft({ initialCreate, initialPresetId, initialDuplicateFromId
   const [draft, setDraft] = useState<PresetDraft>(() => {
     if (initialDuplicateSource) {
       const copied = buildDraftFromPreset(initialDuplicateSource, providers, activeProjectId, defaultSelection);
-      return { ...copied, id: undefined, name: `${initialDuplicateSource.name}${t("presetCopySuffix")}` };
+      return { ...copied, id: undefined, runtimeModeReselectionRequired: false, name: `${initialDuplicateSource.name}${t("presetCopySuffix")}` };
     }
     return buildDraftFromPreset(initialTarget, providers, activeProjectId, defaultSelection);
   });
@@ -638,12 +656,19 @@ function PresetForm({
 
   const editingPreset = draft.id ? presets.find(p => p.id === draft.id) : undefined;
   const activeProvider = providers.find(item => item.instanceId === draft.instanceId);
+  const providerUnavailable = !activeProvider || !!getProviderSnapshotUnavailableReason(activeProvider);
+  const supportedModes = activeProvider ? delegationModes(activeProvider) : [];
+  const allowedModes = providerUnavailable ? [] : supportedModes;
+  const needsReselection = draft.runtimeModeReselectionRequired === true;
+  const reselectionUnresolved = needsReselection && (!draft.runtimeMode || !allowedModes.includes(draft.runtimeMode));
+  const modeUnsupported = draft.runtimeMode !== undefined && !allowedModes.includes(draft.runtimeMode);
   const activeModels = activeProvider?.models ?? [];
   const activeModelObj = activeModels.find(item => item.slug === draft.model);
   const reasoningDesc = findReasoningDescriptor(activeModelObj);
   const effort = draft.options.find(option => option.id === reasoningDesc?.id)?.value;
   const selectedSummary = draft.id ? presetSummaries.find(s => s.id === draft.id) : undefined;
   const activeProject = projects.find(p => p.id === activeProjectId);
+  const permissionLabelId = useId();
 
   const cwd = skillCwd ?? activeProject?.workspaceRoot ?? "";
   const skillChoices = availableSkills.map(skill => presetSkillRef(skill, cwd));
@@ -654,7 +679,8 @@ function PresetForm({
     ...presets.map(p => ({
       value: p.id,
       label: p.name,
-      description: p.selection.model,
+      description: p.runtimeModeReselectionRequired ? t("presetReselectBadge") : p.selection.model,
+      disabled: p.runtimeModeReselectionRequired === true,
       preserveI18n: true,
     })),
   ];
@@ -710,11 +736,12 @@ function PresetForm({
       return;
     }
     const source = presets.find(p => p.id === sourceId);
-    if (!source) return;
+    if (!source || source.runtimeModeReselectionRequired) return;
     const copied = buildDraftFromPreset(source, providers, activeProjectId, defaultSelection);
     setDraft({
       ...copied,
       id: undefined,
+      runtimeModeReselectionRequired: false,
       name: `${source.name}${t("presetCopySuffix")}`,
     });
     if ((source.skills?.length ?? 0) > 0 || !!source.prompt || (source.refs?.length ?? 0) > 0) {
@@ -739,10 +766,28 @@ function PresetForm({
   async function handleSave() {
     if (unconfirmedSave || busy) return;
     setLocalError(undefined);
+    if (reselectionUnresolved) {
+      setLocalError(t("presetSaveNeedMode"));
+      return;
+    }
+    if (modeUnsupported && draft.runtimeMode) {
+      setLocalError(allowedModes.length
+        ? t("presetModeUnsupported", {
+          mode: t(inputPermissionLabel(draft.runtimeMode, true)),
+          available: allowedModes.map(mode => t(inputPermissionLabel(mode, true))).join(" / "),
+        })
+        : t("presetNoEnforceableModes"));
+      return;
+    }
+    const runtimeModeField = draft.id
+      ? (draft.runtimeMode === original.runtimeMode && !original.runtimeModeReselectionRequired
+        ? {}
+        : { runtimeMode: draft.runtimeMode ?? null })
+      : (draft.runtimeMode !== undefined ? { runtimeMode: draft.runtimeMode } : {});
     const candidate: SaveAgentPresetBody = {
       ...(draft.id ? { id: draft.id } : {}),
+      ...runtimeModeField,
       name: draft.name.trim(),
-      ...(draft.id && draft.inheritTurnGrant === original.inheritTurnGrant ? {} : { inheritTurnGrant: draft.inheritTurnGrant }),
       description: draft.description.trim(),
       selection: {
         instanceId: draft.instanceId,
@@ -822,8 +867,14 @@ function PresetForm({
               />
             </label>
   </>;
+  const permissionSummaryLabel = needsReselection && !draft.runtimeMode
+    ? t("policyReselectShort")
+    : draft.runtimeMode
+      ? t(inputPermissionLabel(draft.runtimeMode, true))
+      : t("presetModeFollowShort");
   const executionFields = (
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="space-y-2">
+        <div className="grid gap-3 sm:grid-cols-2">
           <label className="grid min-w-0 gap-1.5 text-xs font-medium text-secondary">
             {t("presetFieldInstance")}
             <Select
@@ -866,13 +917,69 @@ function PresetForm({
               options={effortOptions}
             />
           </label>
+          <div className="grid min-w-0 gap-1.5 text-xs font-medium text-secondary">
+            <span id={permissionLabelId}>{t("presetFieldPermission")}</span>
+            <PermissionMenu
+              project={activeProject}
+              projects={projects}
+              projectsRead
+              selectedProjectId={draft.projectId}
+              slots={[]}
+              slotsLoading={false}
+              selectedSlotId={null}
+              contextDisabled={false}
+              permissionDisabled={busy}
+              sending={busy}
+              mode={draft.runtimeMode ?? "approval-required"}
+              supported={supportedModes}
+              allowed={allowedModes}
+              onProject={() => {}}
+              onSlot={() => {}}
+              onMode={nextMode => setDraft(prev => (prev.runtimeMode === nextMode ? prev : { ...prev, runtimeMode: nextMode }))}
+              triggerPrefix={t("policyDefaultPrefix")}
+              menuTitle={t("presetFieldPermission")}
+              menuSide="bottom"
+              menuAlign="start"
+              menuZIndexClassName="z-50"
+              triggerAriaLabelledBy={permissionLabelId}
+              triggerClassName="h-8 w-full justify-between rounded-md border border-hairline bg-canvas px-2.5 text-xs font-normal text-primary hover:border-strong"
+              allowFollowParent
+              followParentSelected={draft.runtimeMode === undefined}
+              onFollowParent={() => {
+                if (needsReselection) return;
+                setDraft(prev => (prev.runtimeMode === undefined ? prev : { ...prev, runtimeMode: undefined }));
+              }}
+              reselectionRequired={needsReselection}
+              explicitSelected={draft.runtimeMode !== undefined}
+              showSameSelectionHint
+            />
+          </div>
+        </div>
+        {modeUnsupported && draft.runtimeMode && (
+          <p role="alert" className="text-xs text-amber">
+            {allowedModes.length
+              ? t("presetModeUnsupported", {
+                mode: t(inputPermissionLabel(draft.runtimeMode, true)),
+                available: allowedModes.map(mode => t(inputPermissionLabel(mode, true))).join(" / "),
+              })
+              : t("presetNoEnforceableModes")}
+          </p>
+        )}
         </div>
   );
   const editor = (
     <div className="flex min-h-0 flex-1 flex-col">
       <div ref={formStartRef} className={cn("min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4", "[@media(max-height:420px)]:py-2")}>
         {nested && <p className="text-xs text-secondary">{t("assistSeparate")}</p>}
-        {repairText && (
+        {needsReselection && (
+          <Banner tone="amber" role="alert">
+            <div className="flex items-start gap-2 text-xs">
+              <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+              <span className="min-w-0 break-words">{t("presetReselectBanner")}</span>
+            </div>
+          </Banner>
+        )}
+        {repairText && !needsReselection && (
           <Banner tone="amber" role="alert">
             <div className="flex items-start gap-2 text-xs">
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
@@ -923,20 +1030,10 @@ function PresetForm({
             onChange={event => { const description = event.currentTarget.value; setDraft(prev => ({ ...prev, description })); }} />
         </label>
 
-        <label className="flex items-start gap-2 text-sm text-secondary">
-          <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-primary" disabled={busy}
-            checked={draft.inheritTurnGrant}
-            onChange={event => {
-              const inheritTurnGrant = event.currentTarget.checked;
-              setDraft(prev => ({ ...prev, inheritTurnGrant }));
-            }} />
-          {t("presetInheritGrant")}
-        </label>
-
         {renderAssistant ? <>
           {frequentFields}
           <details className="space-y-3 border-t border-hairline pt-3">
-            <summary className="cursor-pointer text-xs text-secondary">{t("assistExecution")} · {activeProvider ? instanceLabel(providers, activeProvider) : draft.instanceId} · {activeModelObj?.name ?? draft.model} · {effortOptions.find(item => item.value === effort)?.label ?? t("assistDefault")}</summary>
+            <summary className="cursor-pointer text-xs text-secondary">{t("assistExecution")} · {activeProvider ? instanceLabel(providers, activeProvider) : draft.instanceId} · {activeModelObj?.name ?? draft.model} · {effortOptions.find(item => item.value === effort)?.label ?? t("assistDefault")} · {permissionSummaryLabel}</summary>
             {executionFields}
           </details>
         </> : executionFields}
@@ -1016,7 +1113,7 @@ function PresetForm({
           <Button size="sm" variant="ghost" disabled={busy} onClick={onBack}>
             {t("teamModalCancel")}
           </Button>
-          <Button size="sm" variant="ink" disabled={busy || !!unconfirmedSave || (!activeModelObj) || !draft.name.trim() || !draft.description.trim()} onClick={() => void handleSave()}>
+          <Button size="sm" variant="ink" disabled={busy || !!unconfirmedSave || (!activeModelObj) || providerUnavailable || reselectionUnresolved || modeUnsupported || !draft.name.trim() || !draft.description.trim()} onClick={() => void handleSave()}>
             {editingPreset ? t("presetSaveButton") : t("presetSaveCreateButton")}
           </Button>
         </div>

@@ -1,6 +1,16 @@
 import type { JSONContent } from "@tiptap/core";
 import { draftStorage, useDraftSaveError } from "./draft-persistence";
-import { draftPolicy, originalDoc, promotedInput, recoverSubmission, startNextDraft, type SendDraft } from "./send-draft";
+import { originalDoc, promotedInput, recoverSubmission, startNextDraft, type SendDraft } from "./send-draft";
+import {
+  hasLegacyFrozenCommand,
+  pruneLegacyFrozenCommand,
+  resolveLegacyPermissions,
+  upgradeDraftStateToV2,
+  type LegacyDraftState,
+  type LegacyFrozenCommandMarker,
+  type LegacyPermissionMarker,
+  type ProviderDriverRef,
+} from "./legacy-draft-migration";
 import { extractExecutionMentionRefs, extractPromptFragments } from "./composer-ergonomics";
 import type { ComposerSubmission } from "./tiptap-composer";
 import { create } from "zustand";
@@ -9,6 +19,7 @@ import { DEFAULT_DRAFT_RUNTIME_MODE, DEFAULT_THREAD_TITLE, deriveThreadTitle, ex
 import { ApiClientError } from "@/api/orpc-client";
 import { withSendClick, type SendClick } from "@/api/send-measurement";
 import { presetsApi, threads, type FollowUpCommand } from "./api";
+import { facts } from "./run-evidence";
 import { toThreadFailure, type ThreadFailure } from "./thread-failure";
 
 export interface CrewMixSelection {
@@ -19,10 +30,12 @@ export interface CrewMixSelection {
 interface PresetBaseline {
   selection: ModelSelection;
   runtimeMode?: RuntimeMode;
+  legacyPermission?: LegacyPermissionMarker | undefined;
 }
 
 export interface DraftSession extends SendDraft {
   presetBaseline?: PresetBaseline | undefined;
+  legacyPermission?: LegacyPermissionMarker | undefined;
   id: string;
   reservedThreadId: string;
   runtimeMode?: RuntimeMode | undefined;
@@ -45,6 +58,7 @@ export interface DraftSession extends SendDraft {
 export interface ThreadInput extends SendDraft {
   // null: a legacy launch was accepted, but its preset version could not be verified.
   presetBaseline?: PresetBaseline | null | undefined;
+  legacyPermission?: LegacyPermissionMarker | undefined;
   pendingRetries?: Record<string, FollowUpCommand>;
   attachments?: AttachmentRef[];
   prompt: string;
@@ -74,6 +88,7 @@ interface DraftState {
   edits: Record<string, { inputId: string; chipDoc?: JSONContent | undefined; prompt: string; attachments?: AttachmentRef[]; originalAttachmentIds?: string[]; originalPrompt: string } | undefined>;
   optionsByModel: Record<string, ProviderOptionSelections>;
   lastRuntimeMode: RuntimeMode;
+  legacyFrozenCommands?: readonly LegacyFrozenCommandMarker[] | undefined;
   drafts: Record<string, DraftSession>;
   memberDrafts: Record<string, Pick<ThreadInput, "prompt" | "chipDoc">>;
   threadInputs: Record<string, ThreadInput>;
@@ -94,18 +109,20 @@ export const useDraftStore = create<DraftState>()(persist(
   {
     name: "workloom:draft-sessions:v1",
     storage: createJSONStorage(() => draftStorage),
-    version: 1,
+    version: 2,
     migrate(stored, version) {
-      if (version !== 0) throw new Error("Unsupported draft storage version");
+      if (version !== 0 && version !== 1) throw new Error("Unsupported draft storage version");
       const state = stored as DraftState;
-      for (const draft of Object.values(state.drafts ?? {})) {
-        draft.binding = draftBinding(draft.binding);
-        const pending = draft.pending;
-        if (pending && !pending.binding.isolateWorktree) {
-          draft.pending = { ...pending, binding: draftBinding(pending.binding) };
+      if (version === 0) {
+        for (const draft of Object.values(state.drafts ?? {})) {
+          draft.binding = draftBinding(draft.binding);
+          const pending = draft.pending;
+          if (pending && !pending.binding.isolateWorktree) {
+            draft.pending = { ...pending, binding: draftBinding(pending.binding) };
+          }
         }
       }
-      return state;
+      return upgradeDraftStateToV2(state as unknown as LegacyDraftState) as unknown as DraftState;
     },
     onRehydrateStorage: () => state => {
       if (state) state.optionsByModel ??= {};
@@ -131,6 +148,19 @@ export const useDraftStore = create<DraftState>()(persist(
   },
 ));
 const { getState, setState } = useDraftStore;
+
+/** Resolve only v0/v1 upgraded records carrying `legacyPermission` markers once providers are known. */
+export function applyLegacyPermissionMigration(providers: readonly ProviderDriverRef[]): boolean {
+  const { state, changed } = resolveLegacyPermissions(getState() as unknown as LegacyDraftState, providers);
+  if (changed) {
+    setState({
+      drafts: state.drafts as unknown as DraftState["drafts"],
+      threadInputs: state.threadInputs as unknown as DraftState["threadInputs"],
+      legacyFrozenCommands: state.legacyFrozenCommands,
+    });
+  }
+  return changed;
+}
 
 // Zustand publishes in memory before writing localStorage. Never start a new
 // command without its recovery ID. Restore the editor if saving that ID fails.
@@ -210,11 +240,12 @@ export function preferDraftCrew(id: string, preferredCrewId: string | null) {
   });
 }
 
-export function editDraft(id: string, patch: Partial<Pick<DraftSession, "fullAccessPolicy" | "preferredCrewId" | "mainPresetId" | "presetBaseline" | "crewMix" | "environmentInitialized" | "runtimeMode" | "attachments" | "chipDoc" | "prompt" | "binding" | "selection" | "isolateInWorktree" | "isolateBaseBranch">>) {
+export function editDraft(id: string, patch: Partial<Pick<DraftSession, "preferredCrewId" | "mainPresetId" | "presetBaseline" | "crewMix" | "environmentInitialized" | "runtimeMode" | "attachments" | "chipDoc" | "prompt" | "binding" | "selection" | "isolateInWorktree" | "isolateBaseBranch">>) {
   const { drafts } = getState();
   const current = drafts[id];
   if (!current || !editable(current)) return;
   const draft = { ...current, ...patch };
+  if ("runtimeMode" in patch || "selection" in patch) delete draft.legacyPermission;
   if (patch.binding) draft.binding = draftBinding(patch.binding);
   if (patch.binding && (current.binding.projectId !== patch.binding.projectId || patch.binding.worktreeId !== null)) {
     draft.environmentInitialized = patch.binding.worktreeId !== null;
@@ -231,11 +262,13 @@ export function editDraft(id: string, patch: Partial<Pick<DraftSession, "fullAcc
 }
 
 // The launch target stays frozen. Only the visible, local editor may change.
-export function editDraftInput(id: string, patch: Partial<Pick<DraftSession, "fullAccessPolicy" | "prompt" | "chipDoc" | "attachments" | "crewMix" | "selection" | "runtimeMode">>) {
+export function editDraftInput(id: string, patch: Partial<Pick<DraftSession, "prompt" | "chipDoc" | "attachments" | "crewMix" | "selection" | "runtimeMode">>) {
   const { drafts } = getState();
   const current = drafts[id];
   if (!current?.pending) return editDraft(id, patch);
-  setState({ drafts: { ...drafts, [id]: { ...current, ...patch, editedSinceSend: true } } });
+  const next = { ...current, ...patch, editedSinceSend: true };
+  if ("runtimeMode" in patch || "selection" in patch) delete next.legacyPermission;
+  setState({ drafts: { ...drafts, [id]: next } });
 }
 
 export function canDiscardDraft(draft: DraftSession) {
@@ -352,7 +385,7 @@ function clearAcceptedDraft(input: ThreadInput): ThreadInput {
   if (input.editedSinceSend) return withoutCommand(input);
   return {
     ...withoutCommand(input),
-    ...(input.presetBaseline && { selection: undefined, runtimeMode: undefined, fullAccessPolicy: undefined }),
+    ...(input.presetBaseline && { selection: undefined, runtimeMode: undefined, legacyPermission: undefined }),
     prompt: "",
     crewMix: undefined,
     chipDoc: undefined,
@@ -360,9 +393,36 @@ function clearAcceptedDraft(input: ThreadInput): ThreadInput {
   };
 }
 
+// Explicit user discard for a single pending turn retry; leaves other retries, pendingCommand, and input content intact.
+export function discardPendingRetry(threadId: string, retryInputId: string, commandId: string): boolean {
+  let discarded = false;
+  setState(state => {
+    const input = state.threadInputs[threadId];
+    if (input?.pendingRetries?.[retryInputId]?.commandId !== commandId) return state;
+    discarded = true;
+    const pendingRetries = { ...input.pendingRetries };
+    delete pendingRetries[retryInputId];
+    const nextInput: ThreadInput = { ...input };
+    if (Object.keys(pendingRetries).length > 0) nextInput.pendingRetries = pendingRetries;
+    else delete nextInput.pendingRetries;
+    return {
+      threadInputs: { ...state.threadInputs, [threadId]: nextInput },
+      legacyFrozenCommands: pruneLegacyFrozenCommand(state.legacyFrozenCommands, "thread_pending_retry", `${threadId}:${retryInputId}`, commandId),
+    };
+  });
+  return discarded;
+}
+
 // A receipt fact establishes acceptance, not a new send or an optimistic message.
 export function settleReviewedCommand(id: string, commandId: string) {
-  updateThreadInput(id, input => input.pendingCommand?.commandId === commandId ? clearAcceptedDraft(input) : input);
+  setState(state => {
+    const input = state.threadInputs[id];
+    if (input?.pendingCommand?.commandId !== commandId) return state;
+    return {
+      threadInputs: { ...state.threadInputs, [id]: clearAcceptedDraft(input) },
+      legacyFrozenCommands: pruneLegacyFrozenCommand(state.legacyFrozenCommands, "thread_pending_command", id, commandId),
+    };
+  });
 }
 
 export function settleThreadInputFromSnapshot(id: string, snapshot: ThreadSnapshotWithHistory, terminalRunId?: string) {
@@ -374,7 +434,14 @@ export function settleThreadInputFromSnapshot(id: string, snapshot: ThreadSnapsh
     const released = command && snapshot.systemMarkers?.some(({ marker }) =>
       marker.markerKind === "steer_released" && marker.commandId === command.commandId);
     const next = settleThreadInput(released ? clearAcceptedDraft(input) : input, snapshot, terminalRunId);
-    return next === input ? state : { threadInputs: { ...state.threadInputs, [id]: next } };
+    if (next === input) return state;
+    const pruned = released && command
+      ? pruneLegacyFrozenCommand(state.legacyFrozenCommands, "thread_pending_command", id, command.commandId)
+      : state.legacyFrozenCommands;
+    return {
+      threadInputs: { ...state.threadInputs, [id]: next },
+      ...(released && command ? { legacyFrozenCommands: pruned } : {}),
+    };
   });
 }
 
@@ -405,8 +472,12 @@ export function commitAcceptedSend(id: string, receipt: {
       };
       next.acceptedRun = receipt.runId;
     }
-    return { threadInputs: { ...state.threadInputs, [id]: receipt.snapshot
-      ? settleThreadInput(next, receipt.snapshot, receipt.terminalRunId) : next } };
+    const pruned = pruneLegacyFrozenCommand(state.legacyFrozenCommands, "thread_pending_command", id, receipt.commandId);
+    return {
+      threadInputs: { ...state.threadInputs, [id]: receipt.snapshot
+        ? settleThreadInput(next, receipt.snapshot, receipt.terminalRunId) : next },
+      legacyFrozenCommands: pruned,
+    };
   });
 }
 
@@ -438,7 +509,7 @@ function beginPromotion(id: string, commandId: string, submission: ComposerSubmi
     ...(draft.mainPresetId && { mainPresetId: draft.mainPresetId }),
     ...(submission.promptFragments && { promptFragments: submission.promptFragments }),
     attachments: draft.attachments ?? [],
-    policy: draftPolicy(runtimeMode, draft.fullAccessPolicy),
+    policy: { runtimeMode },
     ...(selection && { selection }),
   });
   if (!pending) return;
@@ -476,7 +547,10 @@ async function recoverPresetBaseline(presetId: string, projectId: string | null,
     if (applied && applied.presetId === presetId &&
         detail.view === "preset" && detail.status === "available" && detail.preset.id === presetId &&
         detail.preset.updatedAt === applied.presetUpdatedAt) {
-      return { selection: detail.preset.selection };
+      return {
+        selection: detail.preset.selection,
+        ...(detail.preset.runtimeMode !== undefined && { runtimeMode: detail.preset.runtimeMode }),
+      };
     }
   } catch (error) {
     if (!(error instanceof ApiClientError) && !signal.aborted) throw error;
@@ -535,14 +609,79 @@ async function finalizePromotion(id: string, pending: LaunchThreadBody, result: 
       }),
     };
     return { drafts: removeDraft(drafts, id),
+      legacyFrozenCommands: pruneLegacyFrozenCommand(getState().legacyFrozenCommands, "draft_pending", id, pending.commandId),
       threadInputs: { ...threadInputs, [thread.id]: snapshot ? settleThreadInput(next, snapshot) : next } };
   });
   onPromoted(id, thread);
 }
 
+const verifyingLegacyLaunches = new Set<string>();
+
+/** Read-only verification for legacy frozen launch commands (never calls `threads.launch`). */
+async function verifyLegacyPromotedDraft(
+  id: string,
+  onPromoted: OnPromoted,
+  readSnapshot?: ReadSnapshot,
+): Promise<"accepted" | "unresolved" | "skipped"> {
+  const draft = getState().drafts[id];
+  const pending = draft?.pending;
+  if (!draft || !pending || draft.phase !== "editing") return "skipped";
+  if (verifyingLegacyLaunches.has(pending.commandId)) return "skipped";
+  verifyingLegacyLaunches.add(pending.commandId);
+  const signal = AbortSignal.timeout(10_000);
+  try {
+    const [snapshot, page] = await Promise.all([
+      threads.snapshot(draft.reservedThreadId, signal, false),
+      threads.runDetails({ by: "command", id: pending.commandId }, signal),
+    ]);
+    if (
+      page !== "unavailable" &&
+      snapshot.thread.id === draft.reservedThreadId &&
+      !facts(page, "rejection").length
+    ) {
+      const command = facts(page, "command").find(row => row.command_id === pending.commandId);
+      const inputId = typeof command?.input_id === "string" ? command.input_id : undefined;
+      const input = inputId ? snapshot.inputs?.find(item => item.threadId === snapshot.thread.id && item.id === inputId) : undefined;
+      const fact = inputId ? facts(page, "input").find(row => row.id === inputId) : undefined;
+      if (input && fact && fact.status === input.status && fact.delivery_mode === input.deliveryMode) {
+        const runId = snapshot.runs.find(run => run.inputId === input.id)?.id ?? null;
+        await finalizePromotion(
+          id,
+          pending,
+          {
+            kind: "accepted",
+            receipt: {
+              scope: "local",
+              commandId: pending.commandId,
+              threadId: snapshot.thread.id,
+              inputId: input.id,
+              runId,
+              acceptedAt: input.createdAt,
+            },
+            thread: snapshot.thread,
+          },
+          onPromoted,
+          readSnapshot,
+        );
+        return "accepted";
+      }
+    }
+  } catch {
+    // Unknown or missing receipt must never trigger an automatic resend.
+  } finally {
+    verifyingLegacyLaunches.delete(pending.commandId);
+  }
+  rollbackPromotion(id, pending.commandId, { kind: "promoteUnconfirmed" }, "retryOriginal");
+  return "unresolved";
+}
+
 export async function promoteDraft(id: string, onPromoted: OnPromoted, submission: ComposerSubmission | undefined, selection?: ModelSelection, runtimeMode = getState().lastRuntimeMode, readSnapshot?: ReadSnapshot, source: "user" | "reconcile" = "user") {
   const draft = getState().drafts[id];
   if (!draft) return;
+  if (draft.pending && hasLegacyFrozenCommand(getState().legacyFrozenCommands, "draft_pending", id, draft.pending.commandId)) {
+    await verifyLegacyPromotedDraft(id, onPromoted, readSnapshot);
+    return;
+  }
   const replay = !!draft.pending;
   const commandId = draft.pending?.commandId ?? crypto.randomUUID();
   async function launch(click?: SendClick) {
@@ -569,9 +708,15 @@ export async function promoteDraft(id: string, onPromoted: OnPromoted, submissio
 
 export function reconcilePromotedDrafts(rows: readonly ThreadSummary[], onPromoted: OnPromoted, readSnapshot?: ReadSnapshot) {
   const ids = new Set(rows.map(row => row.id));
+  const markers = getState().legacyFrozenCommands;
   for (const draft of Object.values(getState().drafts)) {
     const pending = draft.pending;
     if (!pending || draft.phase !== "editing" || !ids.has(draft.reservedThreadId)) continue;
+    // Legacy frozen full-access commands must be verified read-only via receipt/snapshot (never auto-launched).
+    if (hasLegacyFrozenCommand(markers, "draft_pending", draft.id, pending.commandId)) {
+      void verifyLegacyPromotedDraft(draft.id, onPromoted, readSnapshot);
+      continue;
+    }
     void promoteDraft(draft.id, onPromoted, undefined, undefined, undefined, readSnapshot, "reconcile");
   }
 }

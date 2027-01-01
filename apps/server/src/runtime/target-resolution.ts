@@ -13,6 +13,7 @@ import {
   type TargetResolutionPresetSnapshot,
   type TargetResolutionResult,
 } from "@workloom/contracts";
+import { Effect } from "effect";
 import type { ProviderInstance } from "@workloom/provider-core";
 import { verifyPermissionPolicy } from "./permission-policy.ts";
 import {
@@ -30,7 +31,7 @@ import {
 
 type PresetLookupResult =
   | { readonly status: "available"; readonly preset: TargetResolutionPresetSnapshot }
-  | { readonly status: "missing" | "forbidden"; readonly reason?: string };
+  | { readonly status: "missing" | "forbidden" | "blocked"; readonly reason?: string };
 
 type PresetResolver = (
   presetId: string,
@@ -77,6 +78,7 @@ export interface ExecutionSpecStageResult {
   readonly inherited: TargetResolutionInput["inherited"];
   readonly issues: TargetResolutionIssue[];
   readonly canAgentReselect: boolean;
+  readonly requiresPresetReselection?: true;
 }
 
 function buildPresetRepairPath(presetId: string, reason: string): PresetRepairPath {
@@ -93,6 +95,7 @@ async function resolvePresetInput(
   readonly presetSource?: PresetSourceVersion;
   readonly repairPath?: PresetRepairPath;
   readonly issues: TargetResolutionIssue[];
+  readonly requiresPresetReselection?: true;
 }> {
   if (input.preset) {
     if (input.presetId && input.preset.id !== input.presetId) {
@@ -114,6 +117,7 @@ async function resolvePresetInput(
       presetId: input.preset.id,
       presetName: input.preset.name,
       presetUpdatedAt: input.preset.updatedAt,
+      ...(input.preset.runtimeMode !== undefined && { runtimeMode: input.preset.runtimeMode }),
     };
     return {
       preset: input.preset,
@@ -133,6 +137,7 @@ async function resolvePresetInput(
       presetId: lookedUp.preset.id,
       presetName: lookedUp.preset.name,
       presetUpdatedAt: lookedUp.preset.updatedAt,
+      ...(lookedUp.preset.runtimeMode !== undefined && { runtimeMode: lookedUp.preset.runtimeMode }),
     };
     return {
       preset: lookedUp.preset,
@@ -142,7 +147,8 @@ async function resolvePresetInput(
     };
   }
 
-  const code = lookedUp.status === "forbidden" ? "preset_forbidden" : "preset_missing";
+  const code = lookedUp.status === "blocked" ? "scope_not_enforceable"
+    : lookedUp.status === "forbidden" ? "preset_forbidden" : "preset_missing";
   const reason = lookedUp.reason
     ?? (code === "preset_forbidden"
       ? `Preset '${input.presetId}' is outside the current visibility scope`
@@ -150,6 +156,7 @@ async function resolvePresetInput(
   const repairPath = buildPresetRepairPath(input.presetId, reason);
   return {
     repairPath,
+    ...(lookedUp.status === "blocked" && { requiresPresetReselection: true as const }),
     issues: [{
       code,
       item: input.presetId,
@@ -172,7 +179,26 @@ export function createTargetResolver(deps: TargetResolutionDeps) {
     const cwd = rawInput.targetCwd ?? "";
     const mode = context.mode ?? "delegation";
     const presetResolution = await resolvePresetInput(rawInput, cwd, deps.resolvePreset, context.projectId);
+    if (presetResolution.requiresPresetReselection) {
+      return {
+        status: "blocked", mode, cwd, callerKind: rawInput.callerKind,
+        instanceId: rawInput.inherited.selection.instanceId, inherited: rawInput.inherited,
+        issues: presetResolution.issues, canAgentReselect: false, requiresPresetReselection: true,
+        ...(presetResolution.repairPath && { repairPath: presetResolution.repairPath }),
+      };
+    }
     const issues: TargetResolutionIssue[] = [...presetResolution.issues];
+    const original = presetResolution.preset?.selection.instanceId;
+    if (original && rawInput.explicit?.selection?.instanceId && rawInput.explicit.selection.instanceId !== original) {
+      const instances = await Effect.runPromise(deps.providers.listSnapshots);
+      if (!instances.some(instance => instance.instanceId === original && instance.enabled)) {
+        const repairPath = buildPresetRepairPath(presetResolution.preset!.id, "Reselect the original preset instance in settings");
+        return { status: "blocked", mode, cwd, callerKind: rawInput.callerKind, instanceId: original,
+          inherited: rawInput.inherited, canAgentReselect: false, requiresPresetReselection: true, repairPath,
+          issues: [{ code: "driver_not_registered", item: original, cwd, message: "Original preset instance is unavailable",
+            repairAction: repairPath.reason, repairPath }] };
+      }
+    }
 
     const candidate = mergeSelectionInputs(rawInput.explicit, presetResolution.preset, rawInput.inherited.selection);
     const interactionMode = rawInput.explicit?.interactionMode ?? rawInput.inherited.interactionMode;
@@ -188,22 +214,25 @@ export function createTargetResolver(deps: TargetResolutionDeps) {
     });
     issues.push(...selectionResult.issues);
 
-    const policyResult = verifyPermissionPolicy({
-      mode,
-      ...(rawInput.explicit?.runtimeMode !== undefined && { requestedRuntimeMode: rawInput.explicit.runtimeMode }),
-      inheritedRuntimeMode: rawInput.inherited.runtimeMode,
-      ...(rawInput.inherited.maxRuntimeMode !== undefined && { maxRuntimeMode: rawInput.inherited.maxRuntimeMode }),
-      ...(context.slotReadonly !== undefined && { slotReadonly: context.slotReadonly }),
-      interactionMode,
-      ...(selectionResult.capabilities && { capabilities: selectionResult.capabilities }),
-      selectedOptions: [
-        ...(candidate.selection.options ?? []),
-        ...(selectionResult.resolvedSelection?.options ?? []),
-      ],
-      ...(context.modeOptionIds && { modeOptionIds: context.modeOptionIds }),
-      cwd,
-      ...(presetResolution.repairPath && { repairPath: presetResolution.repairPath }),
-    });
+    const policyResult = !selectionResult.capabilities && selectionResult.issues.length
+      ? { issues: [], policy: undefined }
+      : verifyPermissionPolicy({
+          mode,
+          ...(rawInput.explicit?.runtimeMode !== undefined && { requestedRuntimeMode: rawInput.explicit.runtimeMode }),
+          ...(presetResolution.preset?.runtimeMode !== undefined && { presetRuntimeMode: presetResolution.preset.runtimeMode }),
+          inheritedRuntimeMode: rawInput.inherited.runtimeMode,
+          ...(rawInput.inherited.maxRuntimeMode !== undefined && { maxRuntimeMode: rawInput.inherited.maxRuntimeMode }),
+          ...(context.slotReadonly !== undefined && { slotReadonly: context.slotReadonly }),
+          interactionMode,
+          ...(selectionResult.capabilities && { capabilities: selectionResult.capabilities }),
+          selectedOptions: [
+            ...(candidate.selection.options ?? []),
+            ...(selectionResult.resolvedSelection?.options ?? []),
+          ],
+          ...(context.modeOptionIds && { modeOptionIds: context.modeOptionIds }),
+          cwd,
+          ...(presetResolution.repairPath && { repairPath: presetResolution.repairPath }),
+      });
     issues.push(...policyResult.issues);
 
     return {
@@ -232,6 +261,8 @@ export function createTargetResolver(deps: TargetResolutionDeps) {
     targetCwd: string,
     context: Pick<TargetResolutionContext, "prompt" | "sourceCwd"> = {},
   ): Promise<TargetResolutionResult> {
+    if (spec.requiresPresetReselection)
+      return { status: "blocked", cwd: targetCwd, skills: [], refs: [], issues: spec.issues, canAgentReselect: false };
     const issues: TargetResolutionIssue[] = [...spec.issues];
     const accessMode = spec.resolvedPolicy?.runtimeMode ?? spec.explicit?.runtimeMode ?? spec.inherited.runtimeMode;
     let dirCheck = await verifyTargetDirectory(targetCwd, accessMode);

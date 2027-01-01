@@ -52,6 +52,7 @@ function transaction(mode: "IMMEDIATE" | "DEFERRED") {
 }
 
 const writeTransaction = transaction("IMMEDIATE");
+class PermissionMigrationIdentityError extends Error {}
 declare const writeTransactionBrand: unique symbol;
 export type WriteTxDb = SqliteDb & { readonly [writeTransactionBrand]: true };
 export function withWriteTx<T>(db: SqliteDb, fn: (tx: WriteTxDb) => T & (T extends PromiseLike<unknown> ? never : unknown), phase?: WritePhase): T {
@@ -62,9 +63,10 @@ export interface SqliteDatabaseOptions {
   dbPath: string;
   migrationsFolder: string;
   busyTimeoutMs?: number;
+  permissionMigrationDrivers?: ReadonlyMap<string, string>;
 }
 
-function openSqliteDatabase({ dbPath, migrationsFolder, busyTimeoutMs = 5000 }: SqliteDatabaseOptions) {
+function openSqliteDatabase({ dbPath, migrationsFolder, busyTimeoutMs = 5000, permissionMigrationDrivers }: SqliteDatabaseOptions) {
   if (!Number.isInteger(busyTimeoutMs) || busyTimeoutMs < 0 || busyTimeoutMs > 2147483647) throw new RangeError("Invalid SQLite busy timeout");
   if (dbPath !== ":memory:") mkdirSync(dirname(dbPath), { recursive: true });
   const db = new DatabaseSync(dbPath);
@@ -107,8 +109,22 @@ function openSqliteDatabase({ dbPath, migrationsFolder, busyTimeoutMs = 5000 }: 
         return null;
       }
     });
+    db.function("permission_migration_driver", { deterministic: true }, (instanceId, kind, id, observedDriver, executable) => {
+      const driver = typeof instanceId === "string" ? permissionMigrationDrivers?.get(instanceId) : undefined;
+      if ((driver !== "antigravity" && driver !== "codex" && driver !== "pi") ||
+          (observedDriver !== null && observedDriver !== driver)) {
+        if (!executable) return null;
+        throw new PermissionMigrationIdentityError(`权限迁移无法确认 ${kind} ${id} 所属实例 ${instanceId ?? "（缺失）"} 的原驱动；请先核对原实例或重新选择。`);
+      }
+      return driver;
+    });
     const database = drizzle({ client: db });
-    migrate(database, { migrationsFolder });
+    try {
+      migrate(database, { migrationsFolder });
+    } catch (error) {
+      if (error instanceof Error && error.cause instanceof PermissionMigrationIdentityError) throw error.cause;
+      throw error;
+    }
     db.exec("PRAGMA foreign_keys = ON");
     if (db.prepare("PRAGMA foreign_keys").get()?.foreign_keys !== 1) {
       throw new Error("SQLite connection settings unavailable");

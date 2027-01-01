@@ -1,4 +1,3 @@
-import { turnGrant } from "@workloom/contracts";
 import { posix } from "node:path";
 import { openWorkspaceFile } from "./workspace-file-guard.ts";
 import { readCheckpointFile } from "./git-diff-summary.ts";
@@ -12,7 +11,7 @@ import {
   memberDetailResponseSchema,
   memberDirectoryQuerySchema,
   memberDirectoryResponseSchema,
-  type AcceptSendResult, type FollowUpBody, type ThreadSegment, type ThreadSegmentQuery,
+  type AcceptSendResult, type FollowUpBody, type MemberFollowUpPolicy, type MemberFollowUpPolicyRequest, type MemberFollowUpReceipt, type ThreadSegment, type ThreadSegmentQuery,
   type CancelDelegationResult,
   type CancelRunResult,
   type DelegationDeliverable,
@@ -58,6 +57,7 @@ import {
 import type { SegmentReadOptions } from "./thread-segment.ts";
 import { runSelection } from "./spawn-selection.ts";
 import { delegationModes } from "@workloom/contracts";
+import { runtimeCeiling } from "../shared/runtime-mode-limits.ts";
 import { getProviderSnapshotUnavailableReason } from "@workloom/contracts";
 
 export type OrchestrationFacadeErrorCode =
@@ -242,6 +242,8 @@ interface OrchestrationFacadeDeps {
   readonly authorize?: (id: string) => Promise<void>;
   readonly isCurrent?: (id: string) => boolean;
   readonly authorizeReferenceCutoff?: (targetThreadId: string, sourceThreadId: string) => { readonly maxEventRowId: number } | null;
+  readonly previewFollowUp?: (childThreadId: string, body: MemberFollowUpPolicyRequest) => Promise<MemberFollowUpPolicy>;
+  readonly readFollowUpReceipt?: (childThreadId: string, commandId: string) => MemberFollowUpReceipt | null;
   readonly send?: (body: FollowUpBody, caller: ParentCaller | undefined, checkAdmission: () => Promise<void>) => Promise<AcceptSendResult>;
   readonly interruptRun?: (childThreadId: string, runId: string) => Promise<CancelRunResult>;
   readonly isWriterBlockedForCwd?: (cwd: string) => boolean;
@@ -254,6 +256,7 @@ interface OrchestrationFacadeDeps {
   readonly providers: Pick<typeof ProviderRegistry.Service, "resolveAdapter" | "resolveModel" | "listSnapshots">;
   readonly readBody: (row: DelegationRecord) => Promise<string | undefined>;
   readonly readTurnCheckpointSummary?: (row: DelegationRecord, cwd: string | undefined) => Promise<RunDiffSummary | null>;
+  readonly workspaceReadonly?: (context: FirstExecutionContext) => boolean;
   readonly now: () => string;
 }
 
@@ -308,7 +311,7 @@ function extractVerifiedTurnId(row: DelegationRecord): string | undefined {
   return undefined;
 }
 
-export function createOrchestrationFacade({ routing, decisions, isolate, authorize, isCurrent, authorizeReferenceCutoff, send, interruptRun, isWriterBlockedForCwd, segment, store, kernel, readStore, resolvePreset, providers, readBody, readTurnCheckpointSummary, now }: OrchestrationFacadeDeps) {
+export function createOrchestrationFacade({ routing, decisions, isolate, authorize, isCurrent, authorizeReferenceCutoff, send, previewFollowUp, readFollowUpReceipt, interruptRun, isWriterBlockedForCwd, segment, store, kernel, readStore, resolvePreset, providers, readBody, readTurnCheckpointSummary, workspaceReadonly, now }: OrchestrationFacadeDeps) {
   const admissions = new Map<string, Promise<void>>();
   function callerSelection({ parentThreadId, parentRunId }: Pick<ParentCaller, "parentThreadId" | "parentRunId">, requestKey?: string) {
     const snapshot = readStore?.snapshot(parentThreadId);
@@ -351,6 +354,18 @@ export function createOrchestrationFacade({ routing, decisions, isolate, authori
       if (!ownsTarget()) throw new RuntimeError("Thread:NotFound");
     }
     if (typeof parent !== "string") parent.recheck();
+  }
+
+  async function checkFollowUpReuse(parent: string | ParentCaller, childThreadId: string, skipTargetCheck: boolean, checkInstanceOnly = false) {
+    const parentThreadId = typeof parent === "string" ? parent : parent.parentThreadId;
+    const source = loadMemberSource(parent, { parentThreadId, childThreadId });
+    const member = source.directory.members[0];
+    if (!member) throw new RuntimeError("Thread:NotFound");
+    const { reuse } = await evaluateMemberReuse(member, source.factsByChild.get(childThreadId), {
+      providers, skipAuthorize: true, skipTargetCheck, checkInstanceOnly,
+    });
+    await authorizeTarget(parent, childThreadId, false);
+    return reuse;
   }
 
   function throwBlockedFollowUp(parent: string | ParentCaller, reuse: MemberReuseEligibility): never {
@@ -540,7 +555,8 @@ export function createOrchestrationFacade({ routing, decisions, isolate, authori
         { by: "agent", parentRunId: parent.parentRunId, recheck });
       return { status: "resolved" };
     },
-    async listTargets(includeParentCapability = false, ceiling?: FirstExecutionContext["policy"]["runtimeMode"], requested?: ModelSelection) {
+    async listTargets(includeParentCapability = false, ceiling?: FirstExecutionContext["policy"]["runtimeMode"], requested?: ModelSelection, parent?: FirstExecutionContext) {
+      ceiling = runtimeCeiling(ceiling, parent?.policy.maxRuntimeMode, parent && workspaceReadonly?.(parent) ? "read-only" : undefined);
       let snapshots = await Effect.runPromise(providers.listSnapshots);
       const selected = snapshots.find(item => item.instanceId === requested?.instanceId);
       if (requested && selected?.models.some(model => model.slug === requested.model && model.optionsPending)) {
@@ -557,7 +573,7 @@ export function createOrchestrationFacade({ routing, decisions, isolate, authori
           : undefined;
         const modes = capabilities ? delegationModes({
           ...capabilities,
-          supportedRuntimeModes: capabilities.supportedRuntimeModes.filter(mode => snapshot.supportedRuntimeModes?.includes(mode) !== false),
+          supportedRuntimeModes: capabilities.supportedRuntimeModes.filter(mode => snapshot.supportedRuntimeModes?.includes(mode) === true),
         }, ceiling) : [];
         const unavailableReason = reason ?? (!capabilities ? "capabilities_unavailable"
           : !modes.length ? "scope_not_enforceable" : undefined);
@@ -567,7 +583,7 @@ export function createOrchestrationFacade({ routing, decisions, isolate, authori
           available: unavailableReason === undefined,
           ...(unavailableReason && { unavailableReason, message: snapshot.message }),
           supportedRuntimeModes: modes,
-          canEnforceReadOnly: capabilities?.canEnforceReadOnly === true,
+          ...(capabilities?.canEnforceReadOnly !== undefined && { canEnforceReadOnly: capabilities.canEnforceReadOnly }),
           supportedInteractionModes: capabilities ? capabilities.supportedInteractionModes ?? ["default"] : [],
           models: models.map(model => ({
             slug: model.slug, isDefault: model.isDefault ?? false,
@@ -664,22 +680,30 @@ export function createOrchestrationFacade({ routing, decisions, isolate, authori
       return reuse;
     },
 
+    async previewMemberFollowUpPolicy(parent: string, childThreadId: string, body: MemberFollowUpPolicyRequest) {
+      await authorizeTarget(parent, childThreadId, false);
+      if (!previewFollowUp) throw new RuntimeError("Thread:NotFound");
+      const reuse = await checkFollowUpReuse(parent, childThreadId, true);
+      if (!reuse.canFollowUp) return { status: "blocked" as const,
+        blockedReason: reuse.reasonCode === "checkout_unavailable" ? "workspace_unavailable" as const : "member_unavailable" as const,
+        sources: [], supportedRuntimeModes: [], allowedRuntimeModes: [] };
+      const policy = await previewFollowUp(childThreadId, body);
+      await authorizeTarget(parent, childThreadId, false);
+      return policy;
+    },
+
+    async readMemberFollowUpReceipt(parent: string, childThreadId: string, commandId: string) {
+      await authorizeTarget(parent, childThreadId, false);
+      const receipt = readFollowUpReceipt?.(childThreadId, commandId);
+      if (!receipt) throw new RuntimeError("Thread:NotFound");
+      return receipt;
+    },
+
     async sendFollowUp(parent: string | ParentCaller, body: FollowUpBody) {
       await authorizeTarget(parent, body.childThreadId, false);
       if (!send) reject("caller_not_authorized");
       const checkAdmission = async () => {
-        const parentThreadId = typeof parent === "string" ? parent : parent.parentThreadId;
-        const source = loadMemberSource(parent, { parentThreadId, childThreadId: body.childThreadId });
-        const member = source.directory.members[0];
-        if (!member) throw new RuntimeError("Thread:NotFound");
-        // authorizeTarget already verified parent/child before send and re-verifies right after async checks;
-        // when body.selection replaces the target, validateManagedSelection validates the new selection so checking the old target is redundant.
-        const { reuse } = await evaluateMemberReuse(member, source.factsByChild.get(body.childThreadId), {
-          providers,
-          skipAuthorize: true,
-          skipTargetCheck: Boolean(body.selection),
-        });
-        await authorizeTarget(parent, body.childThreadId, false);
+        const reuse = await checkFollowUpReuse(parent, body.childThreadId, Boolean(body.selection), typeof parent === "string");
         if (!reuse.canFollowUp && !(body.selection && reuse.reasonCode === "target_unavailable")) throwBlockedFollowUp(parent, reuse);
       };
       try {
@@ -804,7 +828,7 @@ export function createOrchestrationFacade({ routing, decisions, isolate, authori
         }
         const spec = await kernel.resolveExecutionSpec(
           { ...resolutionInput, targetCwd: context.policy.cwd },
-          { parentInstanceId: instanceId, requireMcp: true, projectId: context.projectId },
+          { parentInstanceId: instanceId, requireMcp: true, projectId: context.projectId, slotReadonly: workspaceReadonly?.(context) === true },
         );
         if (spec.resolvedSelection) rejectionTarget = spec.resolvedSelection;
         if (spec.status !== "ready" || !spec.resolvedSelection || !spec.resolvedPolicy) {
@@ -876,11 +900,8 @@ export function createOrchestrationFacade({ routing, decisions, isolate, authori
             ...(skill.scope !== undefined && { scope: skill.scope }),
             ...(skill.path !== undefined && { path: skill.path }),
           }));
-          const requestedRuntimeMode = runtimeMode ?? context.policy.runtimeMode;
-          const memberPolicy = {
-            ...verified.resolvedPolicy,
-            ...turnGrant(verified.resolvedPolicy.runtimeMode, presetId === undefined || presetSnapshot?.inheritTurnGrant ? context.policy : undefined),
-          };
+          const requestedRuntimeMode = runtimeMode ?? presetSnapshot?.runtimeMode ?? context.policy.runtimeMode;
+          const memberPolicy = verified.resolvedPolicy;
           const firstContext: FirstExecutionContext = created ? {
             projectId: created.projectId, worktreeId: created.worktreeId,
             checkout: { root: created.path, branch: created.branch, head: created.head },

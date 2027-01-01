@@ -48,6 +48,7 @@ import { z } from "zod";
 import { errorEnvelopeSchema, type ErrorEnvelope } from "../shared/error.ts";
 import { modelSelectionSchema } from "../provider/model-selection.ts";
 import type { DeepReadonly } from "../shared/primitives.ts";
+import { memberFollowUpPolicyRequestSchema, memberFollowUpPolicySchema, memberFollowUpReceiptSchema, type MemberFollowUpPolicy, type MemberFollowUpReceipt } from "./member-follow-up.ts";
 import { requestedPolicySchema, acceptSendResultSchema, commandReceiptSchema, sendCommandBodySchema, type AcceptSendResult } from "./send-command.ts";
 import {
   threadSegmentSchema, threadSegmentQuerySchema, type ThreadSegment,
@@ -265,8 +266,8 @@ const cancelInput = z.object({ params: params.extend({ runId: z.string().min(1) 
 const cancelResult = z.object({ runId: z.string(), status: z.enum(["requested", "cancelled"]) });
 export type CancelRunResult = DeepReadonly<z.infer<typeof cancelResult>>;
 export const followUpBodySchema = z.strictObject({
+  expectedRuntimeMode: requestedPolicySchema.shape.runtimeMode,
   runtimeMode: requestedPolicySchema.shape.runtimeMode,
-  fullAccessPolicy: requestedPolicySchema.shape.fullAccessPolicy,
   childThreadId: nonBlank, commandId: nonBlank, prompt: nonBlank,
   references: threadReferencesSchema.exactOptional(),
   deliveryMode: z.enum(["queue", "steer"]).exactOptional(),
@@ -277,6 +278,9 @@ export const followUpBodySchema = z.strictObject({
 });
 export type FollowUpBody = DeepReadonly<z.infer<typeof followUpBodySchema>>;
 const followUpInput = z.object({ params, body: followUpBodySchema });
+const followUpMemberParams = params.extend({ childThreadId: nonBlank });
+const followUpPolicyInput = z.object({ params: followUpMemberParams, body: memberFollowUpPolicyRequestSchema });
+const followUpReceiptInput = z.object({ params: followUpMemberParams.extend({ commandId: nonBlank }) });
 const segmentInput = z.object({ params, body: threadSegmentQuerySchema });
 const listDelegationsInput = z.object({ params, query: z.object({ includeTerminal: z.enum(["true", "false"]).exactOptional() }).exactOptional() });
 const listMembersInput = z.object({
@@ -331,6 +335,8 @@ export const threadsContract: {
   readonly resumeThread: ThreadProcedure<z.infer<typeof resumeInput>, ResumeResult, ConflictErrors>;
   readonly queueAction: ThreadProcedure<z.infer<typeof queueInput>, z.infer<typeof queueResult>, ConflictErrors>;
   readonly cancelRun: ThreadProcedure<z.infer<typeof cancelInput>, CancelRunResult, ConflictErrors>;
+  readonly previewMemberFollowUpPolicy: ThreadProcedure<z.infer<typeof followUpPolicyInput>, MemberFollowUpPolicy>;
+  readonly readMemberFollowUpReceipt: ThreadProcedure<z.infer<typeof followUpReceiptInput>, MemberFollowUpReceipt>;
   readonly sendFollowUp: ThreadProcedure<z.infer<typeof followUpInput>, AcceptSendResult, ConflictErrors>;
   readonly readThreadSegment: ThreadProcedure<z.infer<typeof segmentInput>, ThreadSegment>;
   readonly boardSource: ThreadProcedure<z.infer<typeof boardSourceInput>, BoardQuote>;
@@ -377,6 +383,8 @@ export const threadsContract: {
   resumeThread: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/resume" }).input(resumeInput).output(resumeResultSchema),
   queueAction: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/inputs/{inputId}" }).input(queueInput).output(queueResult),
   cancelRun: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/runs/{runId}/cancel" }).input(cancelInput).output(cancelResult),
+  previewMemberFollowUpPolicy: threadProcedure.route({ method: "POST", path: "/api/threads/{threadId}/members/{childThreadId}/follow-up-policy" }).input(followUpPolicyInput).output(memberFollowUpPolicySchema),
+  readMemberFollowUpReceipt: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/members/{childThreadId}/follow-up-receipts/{commandId}" }).input(followUpReceiptInput).output(memberFollowUpReceiptSchema),
   sendFollowUp: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/follow-up" }).input(followUpInput).output(acceptSendResultSchema),
   readThreadSegment: threadProcedure.route({ method: "POST", path: "/api/threads/{threadId}/segment" }).input(segmentInput).output(threadSegmentSchema),
   boardSource: threadProcedure.route({ method: "POST", path: "/api/threads/{threadId}/board/source" }).input(boardSourceInput).output(boardQuoteSchema),

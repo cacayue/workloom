@@ -13,7 +13,7 @@ export function fakeProvider(supportsSteer = false, supportsMcp = false) {
     getCapabilities: () => Effect.succeed({
       supportsResume: true, supportsInterrupt: true, supportsSteer, supportsRollback: false,
       supportsFork: true, supportsModelSelection: false, supportsUnload: false,
-      supportsEventSubscription: true, supportedRuntimeModes: ["read-only", "auto"],
+      supportsEventSubscription: true, canEnforceReadOnly: true, supportedRuntimeModes: ["read-only", "auto"],
       ...(supportsMcp && { supportsMcpConfig: true, mcpToolsReachable: true }),
     }),
     openSession: () => Effect.succeed({
