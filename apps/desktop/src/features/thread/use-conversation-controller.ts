@@ -134,7 +134,7 @@ export function useConversationController({ model, actions, stream }: {
     && thread?.projectId === lastRun.firstContext?.projectId && thread?.worktreeId === lastRun.firstContext?.worktreeId
     && thread && thread.updatedAt <= lastRun.finishedAt;
   // A fresh main-checkout read supersedes a previous preparation rejection, never a slot failure.
-  const recoveredRoot = !binding?.worktreeId && overview.isSuccess && overview.dataUpdatedAt > (blockedSlot?.id === id ? blockedSlot.observedAt : 0) &&
+  const recoveredRoot = !binding?.worktreeId && overview.isSuccess && overview.dataUpdatedAt > (blockedSlot && blockedSlot.id === id ? blockedSlot.observedAt : 0) &&
     overview.data.isGit && !!project?.repositoryIdentity && overview.isFetchedAfterMount;
   const slotInvalid = !!binding?.projectId && (
     project?.status === "archived" || (projectsRead && !project)
