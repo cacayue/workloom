@@ -150,6 +150,7 @@ export const projects = sqliteTable("projects", {
   name: text("name").notNull(),
   workspaceRoot: text("workspace_root").notNull().unique(),
   repositoryIdentity: text("repository_identity"),
+  directoryIdentity: text("directory_identity"),
   status: text("status", { enum: ["active", "archived"] }).notNull(),
 }, () => [
   check("project_status", sql`status IN ('active', 'archived')`),

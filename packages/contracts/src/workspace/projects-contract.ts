@@ -57,6 +57,13 @@ export const projectsContract = {
     .input(z.object({ params, query: z.object({ worktreeId: z.string().min(1).exactOptional(),
       query: z.string().exactOptional(), limit: z.string().regex(/^[1-9]\d*$/).exactOptional() }) }))
     .output(z.object({ items: z.array(z.object({ path: z.string(), directory: z.string().exactOptional() })) })),
+  gitAdoption: procedure.route({ method: "GET", path: "/api/projects/{projectId}/git-adoption" })
+    .input(z.object({ params })).output(z.object({
+      target: z.string(), state: z.enum(["automatic", "confirm", "waiting", "changed"]),
+    }).nullable()),
+  adoptGit: procedure.route({ method: "POST", path: "/api/projects/{projectId}/git-adoption" })
+    .input(z.object({ params, body: z.strictObject({ target: z.string().min(1), action: z.enum(["automatic", "confirm", "cancel"]) }) }))
+    .output(z.enum(["saved", "waiting", "cancelled"])),
   list: procedure.route({ method: "GET", path: "/api/projects" }).output(z.array(projectSchema)),
   register: procedure.route({ method: "POST", path: "/api/projects" }).input(z.object({
     body: z.object({ name: z.string().regex(/\S/), workspaceRoot: z.string() }),

@@ -1,3 +1,4 @@
+import { createGitAdoption } from "./git-adoption.ts";
 import { turnGrant } from "@workloom/contracts";
 import { compareGitRef, prepareGitRefVerification } from "./git-ref-verification.ts";
 import type { GitVerificationScope } from "../shared/ports/git-ref-verification.ts";
@@ -144,6 +145,11 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     const attachments = new AttachmentStore(paths.attachmentsDir, readStore.threadIds, id => authorizeLocalRead(id), commands.attachmentIds);
     const resolveRefs = (refs: SendCommandInput["attachments"]) => refs?.map(ref => ({ ...ref, absPath: attachments.content(ref.id).absPath }));
     const workspace = createWorkspace(workspaceStore, settings, paths.baseDir);
+    const adoption = createGitAdoption(workspaceStore, workspace.adoptionTarget,
+      action => guarded(exclusive, action), id => {
+        for (const thread of workspaceStore.projectThreadIds(id)) jobs.assertIdle(thread);
+      }, id => invalidateReads(workspaceStore.projectThreadIds(id)));
+    yield* Effect.addFinalizer(() => Effect.sync(adoption.close));
     // Git mutations exclude run admission through the DB commit; unrelated admissions can overlap.
     const exclusive = 65536;
     const checkoutGate = yield* Semaphore.make(exclusive);
@@ -1428,6 +1434,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         return (await workspace.prepare(workspaceStore.readBinding(id), "read-only"))?.root;
       },
       projects: {
+        gitAdoption: adoption.read, adoptGit: adoption.apply,
         localSessions, importSession,
         searchFiles: workspace.searchFiles, list: workspace.listProjects, register: workspace.registerProject,
         create: workspace.createProject, update: workspaceStore.renameProject,
