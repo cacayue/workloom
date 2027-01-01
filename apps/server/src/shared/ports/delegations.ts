@@ -123,8 +123,21 @@ export interface ActiveDelegationCounts {
   }[];
 }
 
+export interface MemberFollowUpAuthority {
+  readonly parentThreadId: string;
+  readonly parentRunId: string;
+  readonly parentPolicy?: FirstExecutionContext["policy"];
+  readonly originalIdentityUnknown: boolean;
+  readonly presetRuntimeMode?: RuntimeMode;
+  readonly explicitReadOnly: boolean;
+  readonly legacyMode?: "approval-required";
+  readonly workspaceReadonly: boolean;
+  readonly childContext?: FirstExecutionContext;
+}
+
 export interface DelegationStore {
-  managedChild(threadId: string): { parentThreadId: string; parentRunId: string; context: FirstExecutionContext } | undefined;
+  readMemberFollowUpAuthority(threadId: string): MemberFollowUpAuthority | undefined;
+  managedChild(threadId: string): { parentThreadId: string; parentRunId: string; context: FirstExecutionContext; presetRuntimeMode?: RuntimeMode } | undefined;
   rootCollaborationEnabled(threadId: string): boolean | undefined;
   activeCaller(threadId: string, sessionId: string, instanceId: string): {
     runId: string; attemptId?: string; context: FirstExecutionContext;

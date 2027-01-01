@@ -22,6 +22,7 @@ import type { ExecutionPresetsStore, Mutable } from "../shared/ports/execution-p
 import type { WorkspaceStore } from "../shared/ports/runtime-stores.ts";
 import { RuntimeError } from "../shared/runtime-errors.ts";
 import { getProviderSnapshotUnavailableReason } from "@workloom/contracts";
+import { verifyPermissionPolicy } from "./permission-policy.ts";
 import { findInvalidModelOption } from "../providers/snapshot-policy.ts";
 
 export type ExecutionPresetErrorStatus = "not_found" | "forbidden" | "bad_request" | "conflict";
@@ -51,20 +52,27 @@ function repairPath(reason: string, ids: { presetId?: string; crewId?: string })
   };
 }
 
-function evaluatePresetUnavailability(preset: AgentPreset, snapshots: readonly ServerProvider[]): string | undefined {
-  const snapshot = snapshots.find(item => item.instanceId === preset.selection.instanceId);
+export const PRESET_RUNTIME_RESELECTION_REQUIRED = "runtime_mode_reselection_required";
+
+function requirePresetRuntimeReselection(): ExecutionPresetError {
+  return new ExecutionPresetError("conflict", "Preset:RuntimeModeReselectionRequired", "请在预设设置中重新选择实例、模型和固定运行权限。");
+}
+
+function evaluateSelectionUnavailability(selection: AgentPreset["selection"], snapshots: readonly ServerProvider[]): string | undefined {
+  const snapshot = snapshots.find(item => item.instanceId === selection.instanceId);
   if (!snapshot) return "driver_not_registered";
   const instanceReason = getProviderSnapshotUnavailableReason(snapshot, { requireModels: true });
   if (instanceReason) return instanceReason;
-  const model = snapshot.models.find(item => item.slug === preset.selection.model);
+  const model = snapshot.models.find(item => item.slug === selection.model);
   if (!model) return "model_unavailable";
   // Pending is not unsupported. The Registry probes the selected model before admission.
-  if (!model.optionsPending && findInvalidModelOption(model, preset.selection.options)) return "option_unavailable";
+  if (!model.optionsPending && findInvalidModelOption(model, selection.options)) return "option_unavailable";
   return undefined;
 }
 
 function summarizePreset(preset: Mutable<AgentPreset>, snapshots: readonly ServerProvider[]): Mutable<AgentPresetSummary> {
-  const unavailableReason = evaluatePresetUnavailability(preset, snapshots);
+  const unavailableReason = preset.runtimeModeReselectionRequired
+    ? PRESET_RUNTIME_RESELECTION_REQUIRED : evaluateSelectionUnavailability(preset.selection, snapshots);
   return {
     id: preset.id,
     name: preset.name,
@@ -73,7 +81,9 @@ function summarizePreset(preset: Mutable<AgentPreset>, snapshots: readonly Serve
     available: unavailableReason === undefined,
     ...(unavailableReason !== undefined && {
       unavailableReason,
-      repairPath: repairPath(`预设“${preset.name}”当前不可用（${unavailableReason}），请前往设置修复。`, { presetId: preset.id }),
+      repairPath: repairPath(preset.runtimeModeReselectionRequired
+        ? requirePresetRuntimeReselection().message
+        : `预设“${preset.name}”当前不可用（${unavailableReason}），请前往设置修复。`, { presetId: preset.id }),
     }),
   };
 }
@@ -189,6 +199,16 @@ export function createExecutionPresetsService({ store, workspaceStore, listSnaps
     return { mode, members, missing: ids.size - members.length };
   }
 
+  function getPreset(presetId: string, scopeProjectId?: string | null): Mutable<AgentPreset> {
+    assertScopeProjectReadable(scopeProjectId);
+    const preset = store.getPresetById(presetId);
+    if (!preset) throw new ExecutionPresetError("not_found", "Preset:NotFound", "预设不存在。");
+    if (!isVisibleInScope(preset.projectId, scopeProjectId)) {
+      throw new ExecutionPresetError("forbidden", "Preset:Forbidden", "预设不在当前项目可见范围内。");
+    }
+    return preset;
+  }
+
   return {
     routing(projectId?: string | null) {
       const { mode, members, missing } = team(projectId);
@@ -217,20 +237,38 @@ export function createExecutionPresetsService({ store, workspaceStore, listSnaps
       return store.listVisiblePresets(scopeProjectId);
     },
 
-    getPreset(presetId: string, scopeProjectId?: string | null): Mutable<AgentPreset> {
-      assertScopeProjectReadable(scopeProjectId);
-      const preset = store.getPresetById(presetId);
-      if (!preset) throw new ExecutionPresetError("not_found", "Preset:NotFound", "预设不存在。");
-      if (!isVisibleInScope(preset.projectId, scopeProjectId)) {
-        throw new ExecutionPresetError("forbidden", "Preset:Forbidden", "预设不在当前项目可见范围内。");
-      }
+    getPreset,
+
+    getExecutablePreset(presetId: string, scopeProjectId?: string | null): Mutable<AgentPreset> {
+      const preset = getPreset(presetId, scopeProjectId);
+      if (preset.runtimeModeReselectionRequired) throw requirePresetRuntimeReselection();
       return preset;
     },
 
-    savePreset(body: SaveAgentPresetBody): Mutable<AgentPreset> {
+    async savePreset(body: SaveAgentPresetBody): Promise<Mutable<AgentPreset>> {
       const parsed = saveAgentPresetBodySchema.parse(body);
       assertScopeProjectWritable(parsed.projectId);
-      const saved = store.savePreset(parsed, now());
+      const previous = parsed.id === undefined ? null : store.getPresetById(parsed.id);
+      let confirmedRuntimeMode = false;
+      const fixed = parsed.runtimeMode === undefined ? previous?.runtimeMode : parsed.runtimeMode;
+      if (fixed != null && (parsed.runtimeMode !== undefined || previous?.selection.instanceId !== parsed.selection.instanceId ||
+          previous?.selection.model !== parsed.selection.model)) {
+        const snapshots = await Effect.runPromise(listSnapshots);
+        const candidate = snapshots.find(snapshot => snapshot.instanceId === parsed.selection.instanceId);
+        const invalid = evaluateSelectionUnavailability(parsed.selection, snapshots);
+        const policy = verifyPermissionPolicy({
+          mode: "thread", inheritedRuntimeMode: fixed, requestedRuntimeMode: fixed, interactionMode: "default", cwd: "",
+          selectedOptions: parsed.selection.options,
+          ...(candidate?.supportedRuntimeModes && { capabilities: { supportedRuntimeModes: candidate.supportedRuntimeModes,
+            ...(candidate.canEnforceReadOnly !== undefined && { canEnforceReadOnly: candidate.canEnforceReadOnly }) } }),
+        });
+        if (invalid || !policy.policy) {
+          if (previous?.runtimeModeReselectionRequired) throw requirePresetRuntimeReselection();
+          throw new ExecutionPresetError("conflict", "Preset:RuntimeModeUnavailable", "所选实例或模型不能执行该固定运行权限。");
+        }
+        confirmedRuntimeMode = previous?.runtimeModeReselectionRequired === true;
+      }
+      const saved = store.savePreset(parsed, now(), confirmedRuntimeMode);
       if (!saved) throw new ExecutionPresetError("not_found", "Preset:NotFound", "预设不存在。");
       return saved;
     },

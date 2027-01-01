@@ -3,15 +3,16 @@ import { blockDeletedImports } from "./import-store.ts";
 import { rememberDeletion } from "./deletion-evidence.ts";
 import { createConversationStore } from "./conversation-store.ts";
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
-import { ACTIVE_RUN_STATUSES, type ThreadBinding } from "@workloom/contracts";
+import { ACTIVE_RUN_STATUSES, isRuntimeModeAbove, type FirstExecutionContext, type ThreadBinding } from "@workloom/contracts";
+import type { MemberFollowUpAuthority } from "../../shared/ports/delegations.ts";
 import type { WorkspaceStore } from "../../shared/ports/runtime-stores.ts";
 import { type WriteTxDb, type SqliteDb, withReadTx, withWriteTx } from "../sqlite.ts";
 import { forkIntents, attempts, conversationDeletions, commandReceipts, delegationAuditEvents, delegations, projects, runs, threadEvents,
   threadInputs, threads, threadProviderBindings, worktreeSlots } from "./schema.ts";
 import { appendThreadEvent, invalidateBoard } from "./thread-events.ts";
-import { readActiveRun, threadSummary } from "./thread-read-store.ts";
+import { projectRunContext, readActiveRun, threadSummary } from "./thread-read-store.ts";
 import { executionStatement } from "./execution-statements.ts";
 
 export function normalizeThreadBinding(
@@ -20,13 +21,57 @@ export function normalizeThreadBinding(
   return projectId === null ? { projectId: null, worktreeId: null } : { projectId, worktreeId };
 }
 
+export function continuationContext(context: FirstExecutionContext, mode: "approval-required" | "blocked" | null | undefined): FirstExecutionContext {
+  if (mode === "blocked") throw new RuntimeError("Runtime:PolicyNotAllowed", undefined, { reason: "permissionMigrationIdentityUnknown" });
+  const current = projectRunContext(context);
+  if (!mode) return current;
+  const { maxRuntimeMode } = current.policy;
+  return { ...current, policy: { ...current.policy, runtimeMode: mode,
+    ...(maxRuntimeMode && { maxRuntimeMode: isRuntimeModeAbove(maxRuntimeMode, mode) ? mode : maxRuntimeMode }) } };
+}
+
 export function managedChild(db: SqliteDb, threadId: string) {
-  return db.select({ parentThreadId: delegations.parentThreadId, parentRunId: delegations.parentRunId,
-    context: runs.firstContextJson }).from(delegations)
+  const row = db.select({ parentThreadId: delegations.parentThreadId, parentRunId: delegations.parentRunId,
+    context: runs.firstContextJson, mode: runs.continuationRuntimeMode }).from(delegations)
     .innerJoin(threads, and(eq(threads.id, delegations.childThreadId), eq(threads.parentThreadId, delegations.parentThreadId)))
     .innerJoin(runs, eq(runs.id, delegations.boundRunId))
     .where(and(eq(delegations.childThreadId, threadId), eq(runs.threadId, threadId)))
     .orderBy(desc(delegations.createdAt), desc(delegations.id)).get();
+  if (!row) return undefined;
+  const initialPreset = db.select({ source: delegations.presetSourceJson }).from(delegations)
+    .where(and(eq(delegations.childThreadId, threadId), isNotNull(delegations.presetSourceJson)))
+    .orderBy(asc(delegations.createdAt), asc(delegations.id)).get()?.source;
+  return { parentThreadId: row.parentThreadId, parentRunId: row.parentRunId, context: continuationContext(row.context, row.mode),
+    ...(initialPreset?.runtimeMode !== undefined && { presetRuntimeMode: initialPreset.runtimeMode }) };
+}
+
+export function readMemberFollowUpAuthority(db: SqliteDb, threadId: string): MemberFollowUpAuthority | undefined {
+  const origin = db.select().from(delegations)
+    .where(and(eq(delegations.childThreadId, threadId), isNull(delegations.followUpInputId)))
+    .orderBy(asc(delegations.createdAt), sql`${delegations}.rowid`).get();
+  const child = db.select().from(threads).where(eq(threads.id, threadId)).get();
+  if (!origin || !child || child.parentThreadId !== origin.parentThreadId || !child.readOnly) return undefined;
+  const parent = db.select().from(runs)
+    .where(and(eq(runs.id, origin.parentRunId), eq(runs.threadId, origin.parentThreadId))).get();
+  const last = db.select().from(runs).where(and(eq(runs.threadId, threadId), isNull(runs.rewoundAt)))
+    .orderBy(desc(runs.createdAt), sql`${runs}.rowid DESC`).get();
+  const initial = origin.boundRunId
+    ? db.select().from(runs).where(and(eq(runs.id, origin.boundRunId), eq(runs.threadId, threadId))).get()
+    : undefined;
+  const legacy = db.select({ id: runs.id }).from(runs).where(and(eq(runs.threadId, threadId),
+    eq(runs.continuationRuntimeMode, "approval-required"))).get();
+  const slot = readWorkspaceBinding(db, normalizeThreadBinding(child)).slot;
+  return {
+    parentThreadId: origin.parentThreadId, parentRunId: origin.parentRunId,
+    ...(parent && parent.continuationRuntimeMode !== "blocked" && { parentPolicy: continuationContext(parent.firstContextJson, parent.continuationRuntimeMode).policy }),
+    originalIdentityUnknown: parent?.continuationRuntimeMode === "blocked" || initial?.continuationRuntimeMode === "blocked" ||
+      last?.continuationRuntimeMode === "blocked",
+    ...(origin.presetSourceJson?.runtimeMode !== undefined && { presetRuntimeMode: origin.presetSourceJson.runtimeMode }),
+    explicitReadOnly: (origin.adoptionSnapshotJson?.requestedRuntimeMode ?? origin.runtimeMode) === "read-only",
+    ...(legacy && { legacyMode: "approval-required" }),
+    workspaceReadonly: slot?.readonly === true,
+    ...(last && { childContext: projectRunContext(last.firstContextJson) }),
+  };
 }
 
 export function readWorkspaceBinding(db: SqliteDb, binding: ThreadBinding) {

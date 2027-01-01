@@ -1,7 +1,7 @@
 import { MaterialPortal } from "@/components/ui/material-portal";
 import { useProjectLabels, useUnknownProjectLabel } from "./project-read-label";
 import { useThreadSettings } from "./thread-settings";
-import { PermissionMenu } from "./permission-toolbar";
+import { PermissionMenu, type PermissionMenuExtraProps } from "./permission-toolbar";
 import { Menu } from "@base-ui/react/menu";
 import type { Project, RuntimeMode, WorktreeSlotView } from "@workloom/contracts";
 import { Check, ChevronDown, Folder } from "lucide-react";
@@ -48,7 +48,6 @@ export interface ComposerContextStripProps {
   permissionDisabled?: boolean;
   sending: boolean;
   describedBy?: string | undefined;
-  scopedApproval?: boolean | undefined;
   previousMode?: RuntimeMode | undefined;
   mode: RuntimeMode;
   supported: readonly RuntimeMode[];
@@ -59,6 +58,7 @@ export interface ComposerContextStripProps {
   onSlot: (worktreeId: string | null) => void;
   onMode: (mode: RuntimeMode) => void;
   branchControl?: MinimalBranchControl | undefined;
+  permissionMenu?: PermissionMenuExtraProps | undefined;
 }
 
 export function ComposerContextStrip(props: ComposerContextStripProps) {
@@ -166,7 +166,7 @@ export function ContextRow(props: ComposerContextStripProps & { baseline?: Runti
         ) : null}
       </div>
 
-      <div className="ml-auto min-w-0 max-w-full"><PermissionMenu {...props} /></div>
+      <div className="ml-auto min-w-0 max-w-full"><PermissionMenu {...props} {...props.permissionMenu} /></div>
     </div>
   );
 }

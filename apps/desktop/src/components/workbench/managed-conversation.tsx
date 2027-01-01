@@ -361,7 +361,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
     const invalidExecutionRefs = catalog.computeInvalidRefs(activeCtx.chipDoc);
     const brokenChips = findBrokenExecutionChips(activeCtx.chipDoc, invalidExecutionRefs);
     const modalOpen = teamModal?.scopeKey === scopeKey && teamModal.open;
-    const blocked = brokenChips.length > 0 || (activeCtx.isDraft && !!activeCtx.mainPresetId && mainPresetResolution.data?.status === "blocked");
+    const blocked = brokenChips.length > 0 || (activeCtx.isDraft && !!activeCtx.mainPresetId && (mainPreset?.runtimeModeReselectionRequired === true || mainPresetResolution.data?.status === "blocked"));
 
     function handleRepairBroken(chip: BrokenExecutionChipInfo) {
       if (chip.kind === "preset") {
@@ -414,7 +414,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
               overrideSummary={overrideSummary}
               resolution={ctx.mainPresetId ? mainPresetResolution.data : undefined}
               onClearPreset={() => ctx.setMainPresetId(null)}
-              onUndoOverride={() => ctx.undoOverride(mainPreset?.selection)}
+              onUndoOverride={() => ctx.undoOverride(mainPreset?.selection, mainPreset?.runtimeMode)}
               onEditPreset={presetId => setTeamModal({
                 scopeKey,
                 open: true,
@@ -503,7 +503,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
           onDeleteCrew={catalog.deleteCrew}
           onApplyToMainThread={ctx.isDraft ? (presetId => {
             const preset = presetId ? catalog.presets.find(p => p.id === presetId) : undefined;
-            ctx.setMainPresetId(presetId, preset?.selection);
+            ctx.setMainPresetId(presetId, preset?.selection, preset?.runtimeMode);
           }) : undefined}
           onApplyToMessage={(payload, meta) => {
             const chips = payload.kind === "crew"
@@ -680,6 +680,11 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
         return undefined;
       }
     } : undefined,
+    parentRevision: `${parent?.throughSeq ?? 0}:${parent?.thread.projectId ?? ""}:${parent?.thread.worktreeId ?? ""}:${revision}`,
+    onPreviewFollowUpPolicy: canManage ? (childThreadId, body, signal) =>
+      threads.previewMemberFollowUpPolicy(threadId, childThreadId, body, signal) : undefined,
+    onReadFollowUpReceipt: canManage ? (childThreadId, commandId, signal) =>
+      threads.readMemberFollowUpReceipt(threadId, childThreadId, commandId, signal) : undefined,
     onFollowUp: canManage ? async (command, click) => {
       setFailure("");
       try {

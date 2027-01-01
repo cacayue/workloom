@@ -23,7 +23,7 @@ export interface ExecutionPresetsStore {
   readonly listVisiblePresets: (scopeProjectId?: ProjectId | null) => Mutable<AgentPreset>[];
   readonly getPresetById: (presetId: string) => Mutable<AgentPreset> | null;
   readonly getPresetsByIds: (presetIds: readonly string[]) => Map<string, Mutable<AgentPreset>>;
-  readonly savePreset: (body: SaveAgentPresetBody, at: IsoDateTime) => Mutable<AgentPreset> | null;
+  readonly savePreset: (body: SaveAgentPresetBody, at: IsoDateTime, confirmedRuntimeMode?: boolean) => Mutable<AgentPreset> | null;
   readonly deletePreset: (presetId: string) => boolean;
   readonly listVisibleCrews: (scopeProjectId?: ProjectId | null) => Mutable<Crew>[];
   readonly getCrewById: (crewId: string) => Mutable<Crew> | null;

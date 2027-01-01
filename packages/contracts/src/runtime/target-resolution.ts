@@ -3,7 +3,7 @@ import { modelSelectionSchema } from "../provider/model-selection.ts";
 import { providerOptionSelectionsSchema } from "../provider/model.ts";
 import { RUNTIME_MODES } from "../provider/provider-policy.ts";
 import type { DeepReadonly } from "../shared/primitives.ts";
-import { presetRepairPathSchema, presetSkillRefSchema } from "./execution-presets.ts";
+import { presetRepairPathSchema, presetRuntimeModeSchema, presetSkillRefSchema } from "./execution-presets.ts";
 
 const timestamp = z.iso.datetime({ offset: true });
 const nonBlank = z.string().regex(/\S/);
@@ -37,6 +37,7 @@ export const targetResolutionOverrideSchema = z.object({
 export type TargetResolutionOverride = DeepReadonly<z.infer<typeof targetResolutionOverrideSchema>>;
 
 export const presetSourceVersionSchema = z.object({
+  runtimeMode: presetRuntimeModeSchema.exactOptional(),
   presetId: nonBlank,
   presetName: nonBlank,
   presetUpdatedAt: timestamp,
@@ -44,7 +45,7 @@ export const presetSourceVersionSchema = z.object({
 export type PresetSourceVersion = DeepReadonly<z.infer<typeof presetSourceVersionSchema>>;
 
 export const targetResolutionPresetSnapshotSchema = z.object({
-  inheritTurnGrant: z.boolean().exactOptional(),
+  runtimeMode: presetRuntimeModeSchema.exactOptional(),
   id: nonBlank,
   name: nonBlank,
   updatedAt: timestamp,

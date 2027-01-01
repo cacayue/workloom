@@ -77,10 +77,10 @@ export interface ConversationExecutionContext {
   readonly crewMix: CrewMixSelection;
   readonly prompt: string;
   readonly chipDoc: JSONContent | undefined;
-  readonly setMainPresetId: (presetId: string | null, presetSelection?: ModelSelection) => void;
+  readonly setMainPresetId: (presetId: string | null, presetSelection?: ModelSelection, presetRuntimeMode?: RuntimeMode) => void;
   readonly setCrewMix: (next: CrewMixSelection) => void;
   readonly setPrompt: (text: string, doc?: JSONContent) => void;
-  readonly undoOverride: (presetSelection?: ModelSelection) => void;
+  readonly undoOverride: (presetSelection?: ModelSelection, presetRuntimeMode?: RuntimeMode) => void;
 }
 
 export function Conversation(props: Parameters<typeof useConversationController>[0] & {
@@ -169,7 +169,11 @@ export function Conversation(props: Parameters<typeof useConversationController>
   }) : [];
   const rejectedId = failure?.params?.referenceId;
   const unavailable = composer.chipDoc?.content?.some(block => block.content?.some(node => node.attrs?.kind === "thread" && node.attrs?.status === "unavailable"));
-  const resolved = failure?.kind === "sendUnconfirmed" && failure.commandId !== draft.pendingCommand?.commandId;
+  const retryMatch = failure?.kind === "sendUnconfirmed" && failure.commandId
+    ? Object.entries(draft.pendingRetries ?? {}).find(([, cmd]) => cmd.commandId === failure.commandId)
+    : undefined;
+  const retryRecovery = retryMatch ? { inputId: retryMatch[0], command: retryMatch[1] } : undefined;
+  const resolved = failure?.kind === "sendUnconfirmed" && failure.commandId !== draft.pendingCommand?.commandId && !retryRecovery;
   const bindingFailure = failure?.kind === "bindContext" && chooserOpen && recoverable;
   const failedRoots = roots.filter(root => root.isError && !isWorkspaceUnavailable(root.error));
   const slotsFailed = !!project && slotsRead.isError && !isWorkspaceUnavailable(slotsRead.error);
@@ -197,7 +201,22 @@ export function Conversation(props: Parameters<typeof useConversationController>
         {composer.bindingBlocked || composer.unverified === recoveryId
           ? <output className="block text-amber">{t("inputBindingBlocked")}</output> : <p>{t("inputFrozen")}</p>}
         {original && !composer.bindingBlocked && <Button size="sm" disabled={composer.sendBlocked || !!edit || stopping} onClick={() => void send(false)}>{t("inputReplay")}</Button>}
-        <LeaveRecovery key={recoveryId} threadId={id} draftId={localDraft?.id} commandId={recoveryId} disabled={!!pending || !!edit} />
+        <LeaveRecovery key={recoveryId} threadId={id} draftId={localDraft?.id} commandId={recoveryId} disabled={!!pending || !!edit}
+          onDiscarded={() => composer.clearCommandFailure(recoveryId)} />
+      </details>
+    </div>
+  </> : retryRecovery ? <>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-secondary">
+      <output>{t("inputUnknown")}</output>
+      <InspectionAction target={{ by: "command", id: retryRecovery.command.commandId }} caption={t("inputCheck")} />
+      <details className="min-w-0">
+        <summary className="cursor-pointer text-primary">{t("inputRecovery")}</summary>
+        <p className="max-h-24 overflow-auto whitespace-pre-wrap break-all" data-i18n-preserve>{retryRecovery.command.prompt}</p>
+        <FrozenTarget selection={retryRecovery.command.selection} mode={retryRecovery.command.policy?.runtimeMode} attachments={retryRecovery.command.attachments} />
+        <p>{t("inputFrozen")}</p>
+        <LeaveRecovery key={retryRecovery.command.commandId} threadId={id} draftId={undefined}
+          retryInputId={retryRecovery.inputId} commandId={retryRecovery.command.commandId}
+          disabled={!!pending || !!edit} onDiscarded={() => composer.clearCommandFailure(retryRecovery.command.commandId)} />
       </details>
     </div>
   </> : commandId && (failure?.kind === "sendRejected" || failure?.kind === "promoteRejected") ? <>
@@ -409,7 +428,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
             )}
           </div>
         ) :
-          <ConnectedComposer editorRef={composerEditorRef} draftSession={localDraft ?? (id && !edit ? draft : undefined)} previousMode={lastContextRun?.firstContext?.policy.runtimeMode} frozenAttachments={original?.attachments} unconfirmed={!!recoveryId && !edit} allowTargetMentions={isRootThread}
+          <ConnectedComposer editorRef={composerEditorRef} draftSession={localDraft ?? (id && !edit ? draft : undefined)} previousMode={composer.previousMode} permissionMenu={composer.permissionMenu} frozenAttachments={original?.attachments} unconfirmed={!!recoveryId && !edit} allowTargetMentions={isRootThread}
             execution={execution}
             branchControl={{ ...branchControl, locked: !!thread && !localDraft && !slotInvalid }} key={edit?.inputId ?? id ?? localDraft?.reservedThreadId ?? localDraft?.id} attachments={attachments} changeAttachments={changeAttachments} projectsRead={projectsRead} projectsFailed={projectsFailed} projectsWaiting={props.model.projectsWaiting} retryProjects={() => void props.model.projectList.refetch()} thread={binding} projects={projects} project={project} slots={slots} slotsLoading={slotsRead.isPending}
             onProject={projectId => void selectProject(projectId)} onSlot={worktreeId => void selectSlot(worktreeId)}
@@ -445,7 +464,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
                 requestAnimationFrame(() => { if (editor?.isConnected) editor.focus(); });
                 return true;
               }} /> : undefined}
-            mode={mode} scopedApproval={composer.scopedApproval} policyState={composer.policyState} supported={supported} allowed={allowed} onMode={setMode} />
+            mode={mode} policyState={composer.policyState} supported={supported} allowed={allowed} onMode={setMode} />
         }
       />
       </CitationRuntimeContext.Provider>

@@ -9,7 +9,7 @@ import { LOCAL_COMMAND_SCOPE, type ThreadId } from "@workloom/contracts";
 import { runtimePaths } from "./shared/runtime-paths.ts";
 import { NodeServices } from "@effect/platform-node";
 import { defaultProviderInstances } from "./shared/provider-instances.ts";
-import { Deferred, Effect, Layer, Stream } from "effect";
+import { Context, Deferred, Effect, Layer, Stream } from "effect";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { ownHostState, prepareProviderSpawner } from "./process/provider-process-registry.ts";
 import { createThreadEventSource } from "./persistence/runtime/thread-event-source.ts";
@@ -80,7 +80,6 @@ export const createHostProgram = (
         : Array.isArray(drivers) ? drivers : [drivers];
       for (const entry of registered) providerDrivers.register(entry);
 
-      yield* Effect.promise(() => service.initializeProviders(providerDrivers));
       const providerLayer = makeProviderRegistryLayer({
         providerDrivers,
         preferredDefaultDrivers: providerDrivers.listDrivers().map(info => info.driverKind),
@@ -90,7 +89,11 @@ export const createHostProgram = (
         cwd: providerHost.paths.cwd,
         defaultModelSelection: settings.defaultModelSelection,
       });
-      const stateDbLayer = makeHostStateDbLayer(paths.dbPath, undefined, measurement, paths.baseDir);
+      // Classify the old DB before advancing the instance identity checkpoint.
+      const stateDbContext = yield* Layer.build(makeHostStateDbLayer(paths.dbPath, undefined, measurement, paths.baseDir,
+        service.migrationDrivers(providerDrivers.listDrivers())));
+      yield* Effect.promise(() => service.initializeProviders(providerDrivers));
+      const stateDbLayer = Layer.succeed(HostStateDb, Context.get(stateDbContext, HostStateDb));
       const authorize = (scope: string, threadId: ThreadId) => {
         if (scope !== LOCAL_COMMAND_SCOPE) throw new Error("非法本地主体");
         return authorizeObject?.(scope, threadId);

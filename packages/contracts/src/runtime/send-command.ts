@@ -9,7 +9,6 @@ import type { DeepReadonly } from "../shared/primitives.ts";
 import { RUNTIME_MODES } from "../provider/provider-policy.ts";
 
 export const requestedPolicySchema = z.object({
-  fullAccessPolicy: z.literal("turn").exactOptional(),
   runtimeMode: z.enum(RUNTIME_MODES).exactOptional(),
   interactionMode: z.enum(["default", "plan"]).exactOptional(),
 });
@@ -49,10 +48,11 @@ export type SendCommandPayload = DeepReadonly<Pick<z.infer<typeof sendCommandBod
   threadId: string;
   /** Only the managed follow-up route accepts a pinned steer target. */
   expectedRunId?: string;
+  expectedRuntimeMode?: RequestedPolicy["runtimeMode"];
 }>;
 
 export interface SendCommandInput extends SendCommandPayload {
-  readonly intent?: "retry";
+  readonly intent?: "retry" | "member-follow-up";
   /** Authorization scope; the Host must check it before receipt lookup. */
   readonly scope: string;
   readonly commandId: string;

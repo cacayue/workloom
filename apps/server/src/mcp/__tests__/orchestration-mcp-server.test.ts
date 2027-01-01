@@ -100,6 +100,7 @@ const rpcScenario = (scenario: "authentication" | "isolation" | "CAS") => Effect
   let reachable = true;
   let enforced = true;
   const snapshot: ServerProvider = {
+    supportedRuntimeModes: ["read-only"],
     instanceId: "test", driver: "codex", enabled: true, installed: true, version: null, status: "ready",
     checkedAt: at, auth: { status: "authenticated" }, skills: [], slashCommands: [],
     models: [{ slug: "m", name: "Model", isDefault: true, isCustom: false, capabilities: {

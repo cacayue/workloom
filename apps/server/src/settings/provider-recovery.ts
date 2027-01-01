@@ -36,16 +36,29 @@ export async function providerRecovery(dir: string, initial: DiskSettings | unde
   // A first valid startup adopts legacy bindings. A first corrupt startup has
   // no trustworthy owner; never infer that the registered defaults owned them.
   const legacy = initial && describe(initial);
-  return async function reconcile(settings: DiskSettings, drivers: readonly ProviderDriverInfo[], publish?: () => void) {
+  const enabledDefaults = (drivers: readonly ProviderDriverInfo[]) =>
+    defaultProviderInstances(drivers).filter(([, config]) => config.enabled);
+  const defaultIdentities = (drivers: readonly ProviderDriverInfo[]) =>
+    Object.fromEntries(enabledDefaults(drivers).map(([id, config]) => [id, identity(salt, config)]));
+
+  function migrationDrivers(drivers: readonly ProviderDriverInfo[]): ReadonlyMap<string, string> {
+    if (!initial || !legacy) return new Map();
+    const configs = effectiveInstances(initial.providerInstances, Object.fromEntries(enabledDefaults(drivers)));
+    const defaults = defaultIdentities(drivers);
+    const before = effectiveInstances(last?.identities ?? legacy, defaults);
+    const current = effectiveInstances(legacy, defaults);
+    return new Map(Object.entries(configs).flatMap(([id, config]) =>
+      before[id] === current[id] ? [[id, config.driver] as const] : []));
+  }
+
+  async function reconcile(settings: DiskSettings, drivers: readonly ProviderDriverInfo[], publish?: () => void) {
     const before = last?.identities ?? legacy;
     const identities = describe(settings);
     if (last && isDeepStrictEqual(last.identities, identities)) return publish?.();
 
     // Checkpoints keep the original explicit map. Expand both sides identically,
     // including empty maps written by older Hosts, without promoting disabled slots.
-    const defaults = Object.fromEntries(defaultProviderInstances(drivers)
-      .filter(([, config]) => config.enabled)
-      .map(([id, config]) => [id, identity(salt, config)]));
+    const defaults = defaultIdentities(drivers);
     const next = effectiveInstances(identities, defaults);
     const previous = before && effectiveInstances(before, defaults);
     const replaced = previous
@@ -76,4 +89,5 @@ export async function providerRecovery(dir: string, initial: DiskSettings | unde
       last = { salt, identities };
     } finally { await rm(temp, { force: true }); }
   };
+  return { reconcile, migrationDrivers };
 }

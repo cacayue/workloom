@@ -21,7 +21,7 @@ function executionMentionFingerprintKey(ref: NonNullable<SendCommandPayload["exe
   }
 }
 
-function computeSendPayloadFingerprint({ threadId, retryOfInputId, prompt, promptFragments, selection, policy, deliveryMode, expectedRunId, attachments, references, executionMentions, collaborationEnabled }: SendCommandPayload): string {
+function computeSendPayloadFingerprint({ intent, threadId, retryOfInputId, prompt, promptFragments, selection, policy, deliveryMode, expectedRunId, expectedRuntimeMode, attachments, references, executionMentions, collaborationEnabled }: SendCommandPayload & Pick<SendCommandInput, "intent">): string {
   return fingerprintCommand([
     threadId,
     prompt,
@@ -29,6 +29,8 @@ function computeSendPayloadFingerprint({ threadId, retryOfInputId, prompt, promp
     attachments ?? [],
     ...(retryOfInputId !== undefined ? [["retryOfInputId", retryOfInputId]] : []),
     ...(expectedRunId !== undefined ? [["expectedRunId", expectedRunId]] : []),
+    ...(expectedRuntimeMode !== undefined ? [["expectedRuntimeMode", expectedRuntimeMode]] : []),
+    ...(intent === "member-follow-up" ? [["intent", intent]] : []),
     ...(promptFragments?.length ? [["promptFragments", promptFragments]] : []),
   ], selection, policy, references, collaborationEnabled, executionMentions);
 }
@@ -38,7 +40,6 @@ export function fingerprintCommand(payload: readonly unknown[], selection: Model
   if (references?.length) payload = [...payload, ["references", ...references.map(ref => ref.threadId)]];
   if (executionMentions?.length) payload = [...payload, ["executionMentions", ...executionMentions.map(executionMentionFingerprintKey)]];
   if (policy) payload = [...payload, ["policy", policy.runtimeMode, policy.interactionMode]];
-  if (policy?.fullAccessPolicy) payload = [...payload, ["fullAccessPolicy", policy.fullAccessPolicy]];
   if (!selection) return createHash("sha256").update(JSON.stringify(payload)).digest("hex");
   const options = selection.options?.map(({ id, value }) => [id, value]) ?? [];
   return createHash("sha256").update(JSON.stringify([...payload, selection.instanceId, selection.model, options])).digest("hex");
@@ -49,7 +50,8 @@ export function createSendMessageUseCase(deps: {
   hasPendingRequests?: (id: ThreadId) => boolean;
   claim?: AttachmentStore["claim"];
   authorizeThreadAccess: (scope: string, threadId: ThreadId) => void | Promise<void>;
-  prepare: (command: SendCommandInput) => Promise<{ checkedBinding: WorkspaceBinding; firstContext: FirstExecutionContext; resolvedExecution?: ResolvedExecutionMetadata }>;
+  prepare: (command: SendCommandInput) => Promise<{ checkedBinding: WorkspaceBinding; firstContext: FirstExecutionContext; resolvedExecution?: ResolvedExecutionMetadata;
+    followUp?: NonNullable<Parameters<SendCommandStore["accept"]>[0]["followUp"]> }>;
   store: Pick<SendCommandStore, "lookup" | "accept">;
   now: () => IsoDateTime;
 }) {

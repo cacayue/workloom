@@ -1,4 +1,4 @@
-import { turnGrant } from "@workloom/contracts";
+import { memberFollowUpCeiling, runtimeCeiling } from "../../shared/runtime-mode-limits.ts";
 import type { DatabaseSync, StatementSync } from "node:sqlite";
 import { steerExecution } from "./steer-execution.ts";
 import { endNotification, enqueueNotification, recordResultAction, readDelegationHistory } from "./delegation-history.ts";
@@ -33,10 +33,11 @@ import {
   worktreeSlots,
   threads,
 } from "./schema.ts";
+import { isCurrentPresetVersion } from "./execution-presets-store.ts";
 import { rowToAttempt } from "./attempt-row.ts";
 import { appendThreadEvent } from "./thread-events.ts";
-import { readActiveRun, toRun, threadSummary } from "./thread-read-store.ts";
-import { managedChild, normalizeThreadBinding } from "./workspace-store.ts";
+import { projectRunContext, readActiveRun, toRun, threadSummary } from "./thread-read-store.ts";
+import { continuationContext, managedChild, normalizeThreadBinding, readMemberFollowUpAuthority, readWorkspaceBinding } from "./workspace-store.ts";
 
 const DEFAULT_DELEGATION_MAX_ACTIVE_SLOTS = 3;
 
@@ -326,20 +327,19 @@ function members(tx: WriteTxDb, input: typeof threadInputs.$inferSelect, exclude
 }
 
 function resolveEffectiveParentContext(tx: WriteTxDb, parentThreadId: string, fallbackRunId: string) {
-  const latestUserRun = tx.select({ firstContextJson: runs.firstContextJson })
+  const fields = { context: runs.firstContextJson, mode: runs.continuationRuntimeMode };
+  const latestUserRun = tx.select(fields)
     .from(runs)
     .innerJoin(threadInputs, eq(threadInputs.id, runs.inputId))
     .where(and(eq(runs.threadId, parentThreadId), eq(threadInputs.sourceKind, "user")))
     .orderBy(desc(runs.createdAt), sql`${runs}.rowid DESC`)
     .get();
-  if (latestUserRun) return latestUserRun.firstContextJson;
-  const latestRun = tx.select({ firstContextJson: runs.firstContextJson })
+  const selected = latestUserRun ?? tx.select(fields)
     .from(runs)
     .where(eq(runs.threadId, parentThreadId))
     .orderBy(desc(runs.createdAt), sql`${runs}.rowid DESC`)
-    .get();
-  return latestRun?.firstContextJson
-    ?? tx.select({ firstContextJson: runs.firstContextJson }).from(runs).where(eq(runs.id, fallbackRunId)).get()!.firstContextJson;
+    .get() ?? tx.select(fields).from(runs).where(eq(runs.id, fallbackRunId)).get()!;
+  return continuationContext(selected.context, selected.mode);
 }
 
 function stricterRuntimeMode(a: RuntimeMode | undefined, b: RuntimeMode | undefined): RuntimeMode | undefined {
@@ -378,20 +378,18 @@ function notify(tx: WriteTxDb, row: Row, at: string) {
       ...batchFields([...rows, row]),
       selectionJson: effective.selection,
       expectedBindingJson: normalizeThreadBinding(effective),
-      policyJson: { ...turnGrant(nextRuntimeMode, input.policyJson ?? undefined, effective.policy), runtimeMode: nextRuntimeMode, interactionMode: nextInteractionMode },
+      policyJson: { runtimeMode: nextRuntimeMode, interactionMode: nextInteractionMode },
       updatedAt: at,
     }).where(eq(threadInputs.id, id)).run();
     const reserved = tx.select().from(runs).where(and(eq(runs.inputId, id), eq(runs.status, "queued"))).get();
     if (reserved) {
-      const context = reserved.firstContextJson;
+      const context = projectRunContext(reserved.firstContextJson);
       const narrowedRuntime = stricterRuntimeMode(context.policy.runtimeMode, nextRuntimeMode) ?? nextRuntimeMode;
       const narrowedInteraction = stricterInteractionMode(context.policy.interactionMode, nextInteractionMode) ?? nextInteractionMode;
-      const grant = turnGrant(narrowedRuntime, input.policyJson ?? undefined, effective.policy);
-      const { fullAccessPolicy, ...originalPolicy } = context.policy;
-      if ((fullAccessPolicy && !grant.fullAccessPolicy) || narrowedRuntime !== context.policy.runtimeMode || narrowedInteraction !== context.policy.interactionMode) {
+      if (narrowedRuntime !== context.policy.runtimeMode || narrowedInteraction !== context.policy.interactionMode) {
         const narrowedMax = stricterRuntimeMode(context.policy.maxRuntimeMode, narrowedRuntime) ?? narrowedRuntime;
         const narrowed = tx.update(runs).set({ firstContextJson: {
-          ...context, policy: { ...originalPolicy, ...turnGrant(narrowedRuntime, context.policy, grant), runtimeMode: narrowedRuntime, maxRuntimeMode: narrowedMax, interactionMode: narrowedInteraction },
+          ...context, policy: { ...context.policy, runtimeMode: narrowedRuntime, maxRuntimeMode: narrowedMax, interactionMode: narrowedInteraction },
         } }).where(eq(runs.id, reserved.id)).returning().get()!;
         appendThreadEvent(tx, row.parentThreadId, { kind: "runUpdated", run: toRun(narrowed) }, at);
       }
@@ -403,7 +401,7 @@ function notify(tx: WriteTxDb, row: Row, at: string) {
       id, threadId: row.parentThreadId, ...batchFields([row]),
       sourceKind: "delegation_result", deliveryMode: "queue", status: "queued", position: (tail?.position ?? -1) + 1,
       attachmentsJson: [], selectionJson: effective.selection, expectedBindingJson: normalizeThreadBinding(effective),
-      policyJson: { ...turnGrant(row.status === "blocked" ? "read-only" : effective.policy.runtimeMode, effective.policy), runtimeMode: row.status === "blocked" ? "read-only" : effective.policy.runtimeMode, interactionMode: effective.policy.interactionMode },
+      policyJson: { runtimeMode: row.status === "blocked" ? "read-only" : effective.policy.runtimeMode, interactionMode: effective.policy.interactionMode },
       createdAt: at, updatedAt: at,
     }).run();
   }
@@ -531,7 +529,6 @@ function allocateShortHandle(tx: SqliteDb, parentThreadId: string): string {
 export function recordFollowUp(tx: WriteTxDb, input: {
   parentThreadId: string; parentRunId: string;
   childThreadId: string; inputId: string; runId: string | null; payloadHash: string;
-  fullAccessPolicy?: "turn";
   runtimeMode: AdmitDelegationInput["firstContext"]["policy"]["runtimeMode"];
   selection: AdmitDelegationInput["requestedTarget"]; agentFollowUp?: boolean; at: string;
 }) {
@@ -560,10 +557,13 @@ export function recordFollowUp(tx: WriteTxDb, input: {
     throw new RuntimeError("Thread:ReadOnly");
   const inheritedRole = [...existing].reverse().find(item => item.role?.trim())?.role ?? undefined;
   const inheritedTitle = [...existing].reverse().find(item => item.title?.trim())?.title ?? undefined;
-  const parentPolicy = source.firstContextJson.policy;
-  if ((input.fullAccessPolicy && !parentPolicy.fullAccessPolicy) ||
+  const parentPolicy = continuationContext(source.firstContextJson, source.continuationRuntimeMode).policy;
+  const authority = readMemberFollowUpAuthority(tx, childThreadId);
+  if (authority?.originalIdentityUnknown || (authority && isRuntimeModeAbove(input.runtimeMode, memberFollowUpCeiling(authority))) ||
     isRuntimeModeAbove(input.runtimeMode, parentPolicy.runtimeMode) ||
-    isRuntimeModeAbove(input.runtimeMode, parentPolicy.maxRuntimeMode))
+    isRuntimeModeAbove(input.runtimeMode, parentPolicy.maxRuntimeMode) ||
+    isRuntimeModeAbove(input.runtimeMode, managedChild(tx, childThreadId)?.presetRuntimeMode) ||
+    (readWorkspaceBinding(tx, normalizeThreadBinding(child)).slot?.readonly && input.runtimeMode !== "read-only"))
     throw new DelegationAdmissionError("scope_not_enforceable");
   const inputRow = tx.select({ prompt: threadInputs.prompt, fragments: threadInputs.promptFragmentsJson }).from(threadInputs).where(eq(threadInputs.id, inputId)).get();
   const childCwd = input.runId
@@ -670,6 +670,7 @@ export function activeCaller(db: SqliteDb, threadId: string, sessionId: string, 
 export function createDelegationStore(db: SqliteDb) {
   return {
     managedChild: (id: string) => managedChild(db, id),
+    readMemberFollowUpAuthority: (id: string) => withReadTx(db.$client, () => readMemberFollowUpAuthority(db, id)),
     rootCollaborationEnabled(threadId: string) {
       return db.select({ enabled: threads.collaborationEnabled }).from(threads).where(and(eq(threads.id, threadId),
         isNull(threads.parentThreadId), eq(threads.readOnly, false), isNull(threads.archivedAt))).get()?.enabled;
@@ -774,15 +775,14 @@ export function createDelegationStore(db: SqliteDb) {
 
     activePolicyForRun(runId: string) {
       const parent = alias(runs, "parent_run");
-      const row = db.select({ parent: parent.firstContextJson }).from(delegations)
+      const row = db.select({ parent: parent.firstContextJson, mode: parent.continuationRuntimeMode, childId: delegations.childThreadId }).from(delegations)
         .innerJoin(parent, eq(parent.id, delegations.parentRunId))
         .where(and(eq(delegations.boundRunId, runId), active)).get();
       if (!row) return undefined;
-      const { runtimeMode, maxRuntimeMode } = row.parent.policy;
-      return {
-        parentRuntimeMode: runtimeMode,
-        ...(maxRuntimeMode && { parentMaxRuntimeMode: maxRuntimeMode }),
-      };
+      const { runtimeMode, maxRuntimeMode } = continuationContext(row.parent, row.mode).policy;
+      const authority = readMemberFollowUpAuthority(db, row.childId);
+      const ceiling = runtimeCeiling(maxRuntimeMode, authority && memberFollowUpCeiling(authority));
+      return { parentRuntimeMode: runtimeMode, ...(ceiling && { parentMaxRuntimeMode: ceiling }) };
     },
 
     getAdoptionSnapshot(runId: string, inputId: string) {
@@ -825,13 +825,16 @@ export function createDelegationStore(db: SqliteDb) {
           throw new DelegationAdmissionError("slot_or_depth_limit", "Delegation max_depth = 1 exceeded");
         }
 
-        const parentRun = tx.select({ context: runs.firstContextJson }).from(runs)
+        const parentRun = tx.select({ context: runs.firstContextJson, mode: runs.continuationRuntimeMode }).from(runs)
           .where(and(eq(runs.id, input.parentRunId), eq(runs.threadId, input.parentThreadId))).get();
         if (!parentRun) throw new DelegationAdmissionError("parent_run_not_found");
 
-        if ((input.firstContext.policy.fullAccessPolicy && !parentRun.context.policy.fullAccessPolicy) ||
-          isRuntimeModeAbove(runtimeMode, parentRun.context.policy.runtimeMode) ||
-          isRuntimeModeAbove(runtimeMode, parentRun.context.policy.maxRuntimeMode) ||
+        const parentPolicy = continuationContext(parentRun.context, parentRun.mode).policy;
+        const slot = readWorkspaceBinding(tx, normalizeThreadBinding(parentRun.context)).slot;
+        if ((slot?.readonly && runtimeMode !== "read-only") || isRuntimeModeAbove(runtimeMode, input.presetSource?.runtimeMode))
+          throw new DelegationAdmissionError("scope_not_enforceable");
+        if (isRuntimeModeAbove(runtimeMode, parentPolicy.runtimeMode) ||
+          isRuntimeModeAbove(runtimeMode, parentPolicy.maxRuntimeMode) ||
           input.firstContext.projectId !== parentRun.context.projectId ||
           (!input.isolated && (input.firstContext.policy.cwd !== parentRun.context.policy.cwd ||
             input.firstContext.worktreeId !== parentRun.context.worktreeId)))
@@ -844,6 +847,9 @@ export function createDelegationStore(db: SqliteDb) {
           }
           return { kind: "replayed", delegation: enrichDelegationRecord(tx, existing) } as const;
         }
+
+        if (input.presetSource && !isCurrentPresetVersion(tx, input.presetSource))
+          throw new DelegationAdmissionError("scope_not_enforceable", "Preset changed before admission");
 
         const activeCount = tx.select({ value: count() }).from(delegations)
           .where(and(
@@ -895,7 +901,6 @@ export function createDelegationStore(db: SqliteDb) {
           prompt: input.prompt,
           selectionJson: input.firstContext.selection,
           policyJson: {
-            ...turnGrant(input.firstContext.policy.runtimeMode, input.firstContext.policy),
             runtimeMode: input.firstContext.policy.runtimeMode,
             interactionMode: input.firstContext.policy.interactionMode,
           },

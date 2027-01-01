@@ -3,11 +3,9 @@ import type { ProviderCapabilities, ProviderOptionSelections, ServerProvider } f
 
 export function executableModes(snapshot: ServerProvider, capabilities: ProviderCapabilities): ProviderCapabilities["supportedRuntimeModes"] {
   if (getProviderSnapshotUnavailableReason(snapshot, { requireModels: true })) return [];
-  // Main sessions use the advertised sandbox. Delegation additionally requires
-  // affirmative canEnforceReadOnly in delegationModes (ADR 0027).
   return capabilities.supportedRuntimeModes.filter(mode =>
     snapshot.supportedRuntimeModes?.includes(mode) === true &&
-    (mode !== "read-only" || capabilities.canEnforceReadOnly !== false));
+    (mode !== "read-only" || capabilities.canEnforceReadOnly === true));
 }
 
 export function findInvalidModelOption(

@@ -4,7 +4,7 @@ import { useRightPanelStore } from "@/stores/right-panel-store";
 import { ReviewOutlet } from "@/lib/review-slots";
 import { createPortal } from "react-dom";
 import { useContext, useImperativeHandle } from "react";
-import type { DelegationMemberSummary, DelegationResultView, DelegationSummary, ModelSelection, Project, QueueAction, ServerProvider } from "@workloom/contracts";
+import type { DelegationMemberSummary, DelegationResultView, DelegationSummary, MemberFollowUpPolicy, MemberFollowUpPolicyRequest, MemberFollowUpReceipt, ModelSelection, Project, QueueAction, ServerProvider } from "@workloom/contracts";
 import { Popover } from "@base-ui/react/popover";
 import { Badge, StatusDot } from "@/components/ui/badge";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
@@ -55,6 +55,9 @@ export interface DelegationWorkbenchProps {
   fullViewport?: boolean | undefined;
   renderParent: (dock: React.ReactNode, inspect: (id: string) => void) => React.ReactNode;
   onMemberChange?: (id: string | undefined) => void;
+  parentRevision?: number | string | undefined;
+  onPreviewFollowUpPolicy?: ((childThreadId: string, body: MemberFollowUpPolicyRequest, signal: AbortSignal) => Promise<MemberFollowUpPolicy>) | undefined;
+  onReadFollowUpReceipt?: ((childThreadId: string, commandId: string, signal?: AbortSignal) => Promise<MemberFollowUpReceipt>) | undefined;
   onFollowUp?: MemberActions["onFollowUp"] | undefined;
   onResume?: MemberActions["onResume"] | undefined;
   onQueueAction?: ((thread: string, inputId: string, action: QueueAction) => Promise<boolean>) | undefined;
@@ -354,6 +357,9 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
           switchedSelection={selectionDrafts[selected.childThreadId]}
           onSelection={value => setSelectionDrafts(previous => ({ ...previous, [selected.childThreadId]: value }))}
           headerSlot={headerSlot}
+          parentRevision={props.parentRevision}
+          onPreviewFollowUpPolicy={props.onPreviewFollowUpPolicy}
+          onReadFollowUpReceipt={props.onReadFollowUpReceipt}
           onFollowUp={props.onFollowUp}
           onResume={props.onResume}
           onInterrupt={props.onInterrupt}

@@ -1,11 +1,10 @@
-import { turnGrant } from "@workloom/contracts";
 import { createConversationStore } from "./conversation-store.ts";
 import { observedWrite } from "./observed-write.ts";
 import { claimNotifications, cancelNotificationBatch } from "./delegation-history.ts";
 import { settleSteeredFollowUps, markDelegationConsumed, publishDelegationEvent, recordFollowUp, setDelegationBlocked, settleDelegationCas } from "./delegation-store.ts";
 import { DELEGATION_ACTIVE_STATUSES } from "../../shared/ports/delegations.ts";
 import { buildRunAdoptionAndReceipt, isAttemptConfirmed } from "./adoption-record.ts";
-import { publishThreadState } from "./thread-read-store.ts";
+import { projectRunContext, publishThreadState } from "./thread-read-store.ts";
 import { admitCheckout, createQueueStore, matchesResumeTarget, pauseUnknownSteer, pendingQueuedInput } from "./queue-store.ts";
 import { ACTIVE_RUN_STATUSES, LOCAL_COMMAND_SCOPE, livePlanSchema, timelineItemKey, type ErrorInfo, type Run, type Attempt } from "@workloom/contracts";
 import { and, or, desc, eq, sql, inArray, isNull } from "drizzle-orm";
@@ -19,7 +18,7 @@ import { rowToAttempt, attemptToRow } from "./attempt-row.ts";
 import { recoverPendingCancellations } from "./cancellation-store.ts";
 import { appendThreadEvent, planProjection, timelineProjection } from "./thread-events.ts";
 import { createRequestAnswerStore, hasOutstandingAnswer, recoverRequestAudits } from "./request-answer-store.ts";
-import { normalizeThreadBinding, readWorkspaceBinding } from "./workspace-store.ts";
+import { continuationContext, normalizeThreadBinding, readWorkspaceBinding } from "./workspace-store.ts";
 import { delegations, commandReceipts, attempts, continuityFacts, threadInputs, runs, threadProviderBindings as bindings, threads } from "./schema.ts";
 import { recordAttemptUsage } from "./usage-observation.ts";
 
@@ -45,7 +44,9 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
     const result = status === "succeeded" && built && (built.skillReceipt || built.adoption)
       ? { ...(built.skillReceipt ?? {}), ...(built.adoption && { adoption: built.adoption }) }
       : null;
-    const base = { inputId: row.inputId, id: row.id, threadId: row.threadId, createdAt: row.createdAt, firstContext: row.firstContextJson };
+    const base = { inputId: row.inputId, id: row.id, threadId: row.threadId, createdAt: row.createdAt, firstContext: projectRunContext(row.firstContextJson),
+      ...(row.continuationRuntimeMode === "approval-required" && { continuationRuntimeMode: row.continuationRuntimeMode }),
+      ...(row.continuationRuntimeMode === "blocked" && { continuationBlocked: true as const }) };
     const startedAt = row.startedAt ?? at;
     const timing = row.startedAt === null ? {} : { startedAt };
     const run: Run = status === "running" ? { ...base, status, startedAt }
@@ -120,7 +121,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
     for (const run of interrupted) {
       if (run.status === "running" && db.select().from(bindings).where(and(eq(bindings.threadId, run.threadId),
         eq(bindings.instanceId, run.firstContextJson.selection.instanceId))).get()?.providerThreadId) {
-        candidates.push({ runId: run.id, threadId: run.threadId, firstContext: run.firstContextJson, createdAt: run.createdAt, finishedAt: at, awaitingRequest: run.awaitingRequest });
+        candidates.push({ runId: run.id, threadId: run.threadId, firstContext: continuationContext(run.firstContextJson, run.continuationRuntimeMode), createdAt: run.createdAt, finishedAt: at, awaitingRequest: run.awaitingRequest });
       }
       updateRun(db, run, "cancelled", at);
       affected.add(run.threadId);
@@ -141,12 +142,12 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
   }
   function continuation(db: WriteTxDb, run: typeof runs.$inferSelect, kind: "manual_resume" | "restart_auto", prompt: string, at: string, original = false) {
     const id = randomUUID();
-    const { projectId, worktreeId, selection, policy: { runtimeMode, interactionMode } } = run.firstContextJson;
+    const { projectId, worktreeId, selection, policy: { runtimeMode, interactionMode } } = continuationContext(run.firstContextJson, run.continuationRuntimeMode);
     const expectedBindingJson = normalizeThreadBinding({ projectId, worktreeId });
     const meta = { kind, sourceRunId: run.id, ...(original && { originalResume: true as const }) };
     db.insert(threadInputs).values({ id, threadId: run.threadId, prompt, sourceKind: "continuation",
       continuationJson: meta,
-      deliveryMode: "queue", status: "queued", position: 0, expectedBindingJson, selectionJson: selection, policyJson: { runtimeMode, interactionMode, ...turnGrant(runtimeMode, run.firstContextJson.policy) },
+      deliveryMode: "queue", status: "queued", position: 0, expectedBindingJson, selectionJson: selection, policyJson: { runtimeMode, interactionMode },
       attachmentsJson: [], createdAt: at, updatedAt: at }).run();
     appendThreadEvent(db, run.threadId, { kind: "systemMarkerRecorded", marker: { markerKind: "continuation_notice",
       inputId: id, continuation: meta } }, at);
@@ -233,13 +234,15 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
             return { kind: "blocked", reason: "target_changed" };
           }
           if ("error" in prepared) throw prepared.error;
+          if (prepared.firstContext.policy.runtimeMode !== continuationContext(latest.firstContextJson, latest.continuationRuntimeMode).policy.runtimeMode)
+            return { kind: "blocked", reason: "target_changed" };
           if (!isDeepStrictEqual(prepared.checkedBinding, readWorkspaceBinding(db, binding)))
             return { kind: "blocked", reason: "target_changed" };
           const child = thread.readOnly ? db.select().from(delegations).where(and(
             eq(delegations.childThreadId, threadId), eq(delegations.boundRunId, latest.id),
           )).get() : null;
           if (thread.readOnly && (!child || child.cancelRequestedAt || child.cleanupState === "pending" ||
-            child.parentThreadId !== thread.parentThreadId || child.runtimeMode !== prepared.firstContext.policy.runtimeMode)) {
+            child.parentThreadId !== thread.parentThreadId || (latest.continuationRuntimeMode ?? child.runtimeMode) !== prepared.firstContext.policy.runtimeMode)) {
             return { kind: "blocked", reason: "busy" };
           }
           inputId = continuation(db, latest, "manual_resume", prompt, at, true);
@@ -247,7 +250,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
           db.insert(runs).values({ ...run, firstContextJson: run.firstContext }).run();
           if (child) {
             recordFollowUp(db, { parentThreadId: child.parentThreadId, parentRunId: child.parentRunId, childThreadId: threadId,
-              inputId, runId: run.id, payloadHash: kind, runtimeMode: child.runtimeMode, selection: run.firstContext.selection, at });
+              inputId, runId: run.id, payloadHash: kind, runtimeMode: run.firstContext.policy.runtimeMode, selection: run.firstContext.selection, at });
           }
           appendThreadEvent(db, threadId, { kind: "runUpdated", run }, at);
         } else {
@@ -470,7 +473,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
             threadId: next.threadId,
             prompt: next.prompt,
             attachmentRefs: next.attachmentRefs,
-            firstContext: next.firstContext,
+            firstContext: projectRunContext(next.firstContext),
             ...(next.originalResume === 1 && { originalResume: true as const }),
           };
         }
@@ -610,7 +613,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         .where(and(eq(threadInputs.threadId, threadId), eq(threadInputs.status, "queued"))).get()) return "skipped";
       const child = db.select().from(delegations).where(and(eq(delegations.childThreadId, threadId),
         eq(delegations.boundRunId, runId), inArray(delegations.status, [...DELEGATION_ACTIVE_STATUSES]))).get();
-      if (thread.readOnly && (!child || child.boundAttemptId !== attempt?.id || child.settledAt || child.cancelRequestedAt || thread.settledAt !== null || !latest || latest.firstContextJson.policy.runtimeMode !== child.runtimeMode)) return "skipped";
+      if (thread.readOnly && (!child || child.boundAttemptId !== attempt?.id || child.settledAt || child.cancelRequestedAt || thread.settledAt !== null || !latest || (latest.continuationRuntimeMode ?? latest.firstContextJson.policy.runtimeMode) !== child.runtimeMode)) return "skipped";
       if (source.awaitingRequest || (!thread.readOnly && blocked(thread, false)) || latest?.id !== runId || latest.status !== "cancelled" || attempt?.cancelRequestedAt !== null) return "skipped";
       const input = db.select().from(threadInputs).where(eq(threadInputs.id, latest.inputId)).get()!;
       if (isMaintenanceCommand(input.prompt)) return "skipped";

@@ -1,4 +1,3 @@
-import { turnGrant } from "@workloom/contracts";
 import { attemptLinks, measureRun, measureAttempt } from "./run-measurement.ts";
 import { isMcpReachable } from "../shared/mcp-reachability.ts";
 import { resolveDelegationPolicy, resolveExecutionPolicy } from "./policy-resolver.ts";
@@ -71,7 +70,7 @@ function prepareAttempt(
         resolveExecutionPolicy({
           requestedMode: input.policy.runtimeMode,
           requestedInteraction: input.policy.interactionMode,
-          supportedModes: resolved.supportedRuntimeModes,
+          supportedModes: resolved.supportedRuntimeModes, selectedOptions: resolved.selection.options,
           slotReadonly: false,
           ...(input.policy.maxRuntimeMode && { hostCeiling: input.policy.maxRuntimeMode }),
         });
@@ -94,16 +93,19 @@ function prepareAttempt(
       ? yield* state.options.mountSelector : undefined;
     const delegated = state.options.delegations?.activePolicyForRun(input.runId);
     const policy = delegated ? yield* Effect.try({
-      try: () => {
-        const resolved = resolveDelegationPolicy({
-          ...delegated, requestedMode: input.policy.runtimeMode,
-          requestedInteraction: input.policy.interactionMode, cwd: input.policy.cwd,
-          capabilities, selectedOptions: input.selection.options,
-        });
-        return { ...resolved, ...turnGrant(resolved.runtimeMode, input.policy) };
-      },
+      try: () => resolveDelegationPolicy({
+        ...delegated, requestedMode: input.policy.runtimeMode,
+        requestedInteraction: input.policy.interactionMode, cwd: input.policy.cwd,
+        capabilities, selectedOptions: input.selection.options,
+      }),
       catch: cause => new RunExecutorError({ code: "Runtime:DispatchFailed:scope_not_enforceable", message: String(cause), cause }),
-    }).pipe(Effect.tapError(failPreparation)) : input.policy;
+    }).pipe(Effect.tapError(failPreparation)) : yield* Effect.try({
+      try: () => resolveExecutionPolicy({ requestedMode: input.policy.runtimeMode, requestedInteraction: input.policy.interactionMode,
+        supportedModes: capabilities.supportedRuntimeModes, capabilities, selectedOptions: input.selection.options,
+        slotReadonly: false, cwd: input.policy.cwd,
+        ...(input.policy.maxRuntimeMode && { hostCeiling: input.policy.maxRuntimeMode }) }),
+      catch: cause => new RunExecutorError({ code: "Runtime:DispatchFailed:scope_not_enforceable", message: String(cause), cause }),
+    }).pipe(Effect.tapError(failPreparation));
     const isManagedChild = Boolean(delegated || state.options.delegations?.managedChild(input.threadId));
     const enabled = !isManagedChild && state.options.delegations?.rootCollaborationEnabled(input.threadId) === true;
     const mcpScope = isManagedChild ? "board" as const : enabled ? "parent" as const : "root" as const;

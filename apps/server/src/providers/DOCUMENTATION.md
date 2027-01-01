@@ -42,6 +42,12 @@ Codex 工作区菜单按当前目录请求 `skills/list`，保留同名技能的
 
 [路由](../transport/http/routers.ts)分别提供快照、全量检测与单实例检测。按实例读回可用状态、模型和选项；用量汇总来自[历史读仓](../persistence/runtime/thread-read-store.ts)，不是当前账号限额。见[登录探测与发送限制](../../../../docs/work/m1.6.1-agy-probe.md)。
 
+## 运行权限映射
+
+- [Codex 策略](codex/_internal/turn-options.ts)：只读使用 read-only 沙箱且不升级；逐次审批使用 read-only 沙箱和 untrusted 审批；自动接受编辑和自动审批都用 workspace-write，额外审批分别交用户和 auto-review；完全访问使用 danger-full-access。
+- [Pi 策略](pi/policy.ts)：只读使用读工具清单、检出路径检查和调用拦截；逐次审批允许检出内读操作，其余受限工具请求用户确认；完全访问允许普通工具。已挂载的协作工具仍受服务端鉴权。
+- Antigravity 仅声明逐次审批、完全访问，不承诺可强制禁写。
+
 ## Codex 原生分叉与续发
 
 创建分支时，[适配器](codex/codex-adapter.ts)核对新会话 ID、父会话 ID 和指定的最后一轮。首次续发和重开后，若需要 `thread/resume`，回执中的会话 ID 必须与请求绑定一致。目标不符时在 `turn/start` 前返回未发送，不采用回执中的其他会话，也不自动新建。历史能否展开不能代替这项核对。
@@ -72,7 +78,7 @@ Codex 工作区菜单按当前目录请求 `skills/list`，保留同名技能的
 
 已登录后才启动 `agy acp`。握手、模型或会话模式协商失败时，保留本次已核实的安装和登录状态，上次模型目录仅供查看。只有模型与 ACP 会话模式均确认可用时实例才为 `ready`。
 
-[会话](antigravity/runtime.ts)使用 checkout 的绝对路径；恢复只走 session/resume。历史读取和恢复均须先核对实例登记的原生 ID、线程和 checkout，未登记的旧会话保留但不自动续接，不开放只读执行。[启动](antigravity/profile.ts)统一用 `agy acp`。实例探测、创建、恢复和模型配置后均检查原生 `default` 模式；不按版本号授权，也不跳过原生审批。[客户端策略](antigravity/permission.ts)按本轮授权处理 ACP 请求。用户在输入区明确选择完全访问时，Host 在执行上下文保存 fullAccessPolicy=turn。普通工具请求只选本次允许，不依据工具名、参数或路径猜测。父级上限、模式切换、原生安全告警、非工具主体与用户提问先单独处理。此策略不改变 MCP 服务端授权。新预设默认继承父级本轮授权，可在预设编辑时关闭。未标记的历史授权、未开启继承的预设仍按[原命令契约](../../../../docs/work/provider-command-contract.md)裁决，不因升级放宽。日志记录 disposition、reason；仅逐工具路径附 mountMatch。逐次审批不对写操作自动放行。`interaction_` 单选提问沿用现有 `user_input` 契约，不能当工具批准。[回合](acp/turn.ts)负责请求身份、决定、取消和终态，[原生观察](antigravity/outcome.ts)只检查本轮起点以后的步骤。上下文通知不计入 Attempt。
+[会话](antigravity/runtime.ts)使用 checkout 的绝对路径；恢复只走 session/resume。历史读取和恢复均须先核对实例登记的原生 ID、线程和 checkout，未登记的旧会话保留但不自动续接，不开放只读执行。[启动](antigravity/profile.ts)统一用 `agy acp`。实例探测、创建、恢复和模型配置后均检查原生 `default` 模式；不按版本号授权，也不跳过原生审批。[客户端策略](antigravity/permission.ts)只接受 Host 生效的逐次审批与完全访问。完全访问对已知普通工具只自动选唯一的本次允许；未知类型、未验证的 MCP 身份、原生安全告警和非工具请求仍待确认，模式切换和畸形选项会拒绝。该裁决不改变 MCP 服务端授权。逐次审批不会自动允许带审批请求的写操作。合法 `interaction_` 单选继续走 `user_input`，不按工具批准。[回合](acp/turn.ts)负责请求身份、决定、取消和终态，[原生观察](antigravity/outcome.ts)只检查本轮起点以后的步骤。上下文通知不计入 Attempt。
 
 [协议客户端](acp/protocol/client.ts)取自 T3 66cc44d75b 的 packages/effect-acp，保留 [MIT 许可](acp/protocol/LICENSE)。生成文件来自同版本，按客户端依赖裁去未使用的导出和声明。升级时按[迁移清单](../../../../docs/plans/2026-12-12-m1.6-antigravity-acp-driver/analysis.md)重新对照 v1/v2 解码、进程退出和审批响应。
 

@@ -14,6 +14,7 @@ import { projectDelegations } from "../../shared/delegation-projection.ts";
 import { enrichDelegationRecords } from "./delegation-store.ts";
 import {
   type ACTIVE_RUN_STATUSES,
+  type FirstExecutionContext,
   delegationPermissions,
   formatPromptFragmentsText,
   serializePromptFragments,
@@ -43,9 +44,16 @@ function decodeChange(payload: string): ThreadChange {
   return change;
 }
 
+export function projectRunContext(context: FirstExecutionContext): FirstExecutionContext {
+  const { cwd, runtimeMode, interactionMode, maxRuntimeMode } = context.policy;
+  return { ...context, policy: { cwd, runtimeMode, interactionMode, ...(maxRuntimeMode !== undefined && { maxRuntimeMode }) } };
+}
+
 export function toRun(row: typeof runs.$inferSelect): Run {
   const { id, threadId, createdAt, status, startedAt, finishedAt } = row;
-  const base = { inputId: row.inputId, id, threadId, createdAt, firstContext: row.firstContextJson };
+  const base = { inputId: row.inputId, id, threadId, createdAt, firstContext: projectRunContext(row.firstContextJson),
+    ...(row.continuationRuntimeMode === "approval-required" && { continuationRuntimeMode: row.continuationRuntimeMode }),
+    ...(row.continuationRuntimeMode === "blocked" && { continuationBlocked: true as const }) };
   const start = startedAt === null ? {} : { startedAt };
   switch (status) {
     case "queued": return { ...base, status };

@@ -8,77 +8,108 @@ import {
   type RuntimeMode,
   type RequestedPolicy,
 } from "@workloom/contracts";
+import { runtimeCeiling } from "../shared/runtime-mode-limits.ts";
 import { RuntimeError } from "../shared/runtime-errors.ts";
 
-interface PolicyInput {
-  requestedMode?: RuntimeMode | undefined;
-  requestedInteraction?: RequestedPolicy["interactionMode"];
-  supportedModes: readonly RuntimeMode[];
-  slotReadonly: boolean;
-  hostCeiling?: RuntimeMode;
-}
-
+export type RuntimeCapabilities = Pick<ProviderCapabilities, "supportedRuntimeModes" | "canEnforceReadOnly" | "supportedInteractionModes">;
 type Policy = FirstExecutionContext["policy"];
 
 export class DelegationScopeError extends Error {
   readonly code = "scope_not_enforceable" as const;
+  readonly ceiling: RuntimeMode | undefined;
+  readonly exceedsCeiling: boolean;
 
-  constructor(message: string) {
+  constructor(message: string, ceiling?: RuntimeMode, exceedsCeiling = false) {
     super(message);
-    this.name = "DelegationScopeError";
+    this.ceiling = ceiling;
+    this.exceedsCeiling = exceedsCeiling;
   }
+}
+
+function assertRuntimeModeWithin(mode: RuntimeMode, ceiling: RuntimeMode | undefined) {
+  if (isRuntimeModeAbove(mode, ceiling))
+    throw new DelegationScopeError(`Requested runtimeMode '${mode}' exceeds ceiling '${ceiling}'`, ceiling, true);
 }
 
 const DEFAULT_MODE_OPTION_IDS = new Set(["session_mode", "mode", "acp_session_mode"]);
 
-interface DelegationPolicyInput {
+export function resolveRuntimePolicy(input: {
+  readonly mode: "delegation" | "thread";
+  readonly inheritedMode: RuntimeMode;
+  readonly requestedMode?: RuntimeMode | undefined;
+  readonly presetMode?: RuntimeMode | undefined;
+  readonly maxRuntimeMode?: RuntimeMode | undefined;
+  readonly slotReadonly?: boolean;
+  readonly interactionMode: "default" | "plan";
+  readonly capabilities: RuntimeCapabilities;
+  readonly selectedOptions?: ModelSelection["options"];
+  readonly modeOptionIds?: readonly string[] | undefined;
+  readonly cwd: string;
+}): Policy {
+  const { mode, inheritedMode, requestedMode, presetMode, maxRuntimeMode, slotReadonly,
+    interactionMode, capabilities, selectedOptions, modeOptionIds, cwd } = input;
+  const ceiling = runtimeCeiling(mode === "delegation" ? inheritedMode : undefined, maxRuntimeMode,
+    slotReadonly ? "read-only" : undefined, presetMode);
+  const specified = requestedMode ?? presetMode;
+  if (specified) assertRuntimeModeWithin(specified, ceiling);
+  if (!supportsInteraction(capabilities, interactionMode))
+    throw new DelegationScopeError(`Interaction mode '${interactionMode}' is not supported by driver`, ceiling);
+
+  const modes = delegationModes(capabilities, ceiling);
+  const desired = specified ?? (mode === "delegation" ? ceiling! : runtimeCeiling(inheritedMode, ceiling)!);
+  const runtimeMode = !specified && mode === "delegation" && ceiling !== "full-access" ? modes.at(-1) : desired;
+  if (!runtimeMode || !modes.includes(runtimeMode))
+    throw new DelegationScopeError(`Runtime mode '${desired}' is not enforceable within '${ceiling ?? "workspace policy"}'`, ceiling);
+
+  const modeOverride = selectedOptions?.find(option => DEFAULT_MODE_OPTION_IDS.has(option.id) || modeOptionIds?.includes(option.id));
+  if (modeOverride) throw new DelegationScopeError(`Model option '${modeOverride.id}' cannot override runtime permissions`, ceiling);
+
+  const max = mode === "delegation" ? runtimeMode : ceiling;
+  return { cwd, runtimeMode, interactionMode, ...(max !== undefined && { maxRuntimeMode: max }) };
+}
+
+interface PolicyInput {
+  requestedMode?: RuntimeMode | undefined;
+  requestedInteraction?: RequestedPolicy["interactionMode"];
+  // The registry returns the intersection of native capabilities and the instance snapshot.
+  supportedModes: readonly RuntimeMode[];
+  capabilities?: RuntimeCapabilities;
+  selectedOptions?: ModelSelection["options"];
+  slotReadonly: boolean;
+  hostCeiling?: RuntimeMode;
+}
+
+export function resolveExecutionPolicy(input: PolicyInput & { cwd: string }): Policy;
+export function resolveExecutionPolicy(input: PolicyInput): Omit<Policy, "cwd">;
+export function resolveExecutionPolicy({ requestedMode, requestedInteraction, supportedModes, capabilities, selectedOptions, slotReadonly, hostCeiling, cwd }: PolicyInput & { cwd?: string }) {
+  try {
+    const { cwd: resolvedCwd, ...policy } = resolveRuntimePolicy({
+      mode: "thread", requestedMode, inheritedMode: THREAD_RUNTIME_MODE,
+      interactionMode: requestedInteraction ?? "default", slotReadonly, maxRuntimeMode: hostCeiling,
+      capabilities: { canEnforceReadOnly: supportedModes.includes("read-only"),
+        supportedInteractionModes: ["default", "plan"], ...capabilities, supportedRuntimeModes: supportedModes },
+      selectedOptions, cwd: cwd ?? "",
+    });
+    return cwd === undefined ? policy : { ...policy, cwd: resolvedCwd };
+  } catch (error) {
+    if (!(error instanceof DelegationScopeError)) throw error;
+    throw new RuntimeError("Runtime:PolicyNotAllowed", undefined, { reason: error.message });
+  }
+}
+
+export function resolveDelegationPolicy(input: {
   readonly parentInteractionMode?: RequestedPolicy["interactionMode"];
   readonly parentRuntimeMode: RuntimeMode;
   readonly parentMaxRuntimeMode?: RuntimeMode;
   readonly requestedMode?: RuntimeMode | undefined;
   readonly requestedInteraction?: RequestedPolicy["interactionMode"];
-  readonly capabilities: Pick<ProviderCapabilities, "supportedRuntimeModes" | "canEnforceReadOnly" | "supportedInteractionModes">;
+  readonly capabilities: RuntimeCapabilities;
   readonly selectedOptions?: ModelSelection["options"];
   readonly modeOptionIds?: readonly string[] | undefined;
   readonly cwd: string;
-}
-
-export function resolveExecutionPolicy(input: PolicyInput & { cwd: string }): Policy;
-export function resolveExecutionPolicy(input: PolicyInput): Omit<Policy, "cwd">;
-export function resolveExecutionPolicy({ requestedMode, requestedInteraction, supportedModes, slotReadonly, hostCeiling, cwd }: PolicyInput & { cwd?: string }) {
-  const ceiling = slotReadonly ? "read-only" : hostCeiling;
-  const runtimeMode = requestedMode ?? THREAD_RUNTIME_MODE;
-  if (!supportedModes.includes(runtimeMode) || isRuntimeModeAbove(runtimeMode, ceiling)) throw new RuntimeError("Runtime:PolicyNotAllowed");
-  return { ...(cwd !== undefined && { cwd }), runtimeMode, interactionMode: requestedInteraction ?? "default", ...(ceiling && { maxRuntimeMode: ceiling }) };
-}
-
-export function resolveDelegationPolicy(input: DelegationPolicyInput): Policy {
-  const { capabilities, parentRuntimeMode } = input;
-  const interactionMode = input.requestedInteraction ?? input.parentInteractionMode ?? "default";
-  if (!supportsInteraction(capabilities, interactionMode))
-    throw new DelegationScopeError("Unsupported delegation interaction mode");
-
-  const ceiling = isRuntimeModeAbove(parentRuntimeMode, input.parentMaxRuntimeMode)
-    ? input.parentMaxRuntimeMode!
-    : parentRuntimeMode;
-  const modes = delegationModes(capabilities, ceiling);
-  const desired = input.requestedMode ?? ceiling;
-  // ADR 0028 still permits implicit narrowing below full-access. Explicit modes stay exact.
-  const runtimeMode = input.requestedMode === undefined && ceiling !== "full-access"
-    ? modes.at(-1)
-    : desired;
-  if (!runtimeMode || !modes.includes(runtimeMode))
-    throw new DelegationScopeError(`Runtime mode '${desired}' is unavailable within parent permissions '${ceiling}'`);
-
-  const forbiddenOptionIds = input.modeOptionIds?.length
-    ? new Set([...DEFAULT_MODE_OPTION_IDS, ...input.modeOptionIds])
-    : DEFAULT_MODE_OPTION_IDS;
-  const modeOverride = input.selectedOptions?.find(opt => forbiddenOptionIds.has(opt.id));
-  if (modeOverride) {
-    throw new DelegationScopeError(
-      `Delegation cannot override provider mode option '${modeOverride.id}'`,
-    );
-  }
-
-  return { cwd: input.cwd, runtimeMode, interactionMode, maxRuntimeMode: runtimeMode };
+}): Policy {
+  return resolveRuntimePolicy({
+    ...input, mode: "delegation", inheritedMode: input.parentRuntimeMode, maxRuntimeMode: input.parentMaxRuntimeMode,
+    interactionMode: input.requestedInteraction ?? input.parentInteractionMode ?? "default",
+  });
 }

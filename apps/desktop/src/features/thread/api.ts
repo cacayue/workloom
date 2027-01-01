@@ -3,7 +3,7 @@ import { isDetailUnavailable, isThreadRevoked } from "./thread-failure";
 import { groupRuns } from "./stream-merge";
 import {
   CITATION_VERSION,
-  type JobControl, type BoardSourceQuery, type ConfirmGitRefVerification, type FollowUpBody, type AttachmentRef, type DeliveryMode, type ProposalResponseBody, type QueueAction, type RequestedPolicy, type ResumeTarget,
+  type JobControl, type BoardSourceQuery, type ConfirmGitRefVerification, type FollowUpBody, type AttachmentRef, type DeliveryMode, type MemberFollowUpPolicyRequest, type ProposalResponseBody, type QueueAction, type RequestedPolicy, type ResumeTarget,
   type LaunchThreadBody, type RespondRuntimeRequestBody, type ModelSelection, type SetThreadBindingBody,
   type ExecutionMentionRef, type PromptFragment, type ResolveTargetBody, type SaveAgentPresetBody, type SaveCrewBody,
   type InterruptDelegationBody, type RunDetailsQuery, type ConversationInsightsQuery,
@@ -104,6 +104,10 @@ export const threads = {
     api.threads.cancelDelegation({ params: { threadId, delegationId } }),
   interruptDelegation: (threadId: string, delegationId: string, body: InterruptDelegationBody) =>
     api.threads.interruptDelegation({ params: { threadId, delegationId }, body }),
+  previewMemberFollowUpPolicy: (threadId: string, childThreadId: string, body: MemberFollowUpPolicyRequest, signal: AbortSignal) =>
+    api.threads.previewMemberFollowUpPolicy({ params: { threadId, childThreadId }, body }, { signal }),
+  readMemberFollowUpReceipt: (threadId: string, childThreadId: string, commandId: string, signal?: AbortSignal) =>
+    api.threads.readMemberFollowUpReceipt({ params: { threadId, childThreadId, commandId } }, signal ? { signal } : undefined),
   followUp: (threadId: string, body: FollowUpBody, click?: SendClick) =>
     measureSend(body.childThreadId, body.commandId, click, options => api.threads.sendFollowUp({ params: { threadId }, body }, options)),
   referencePreview: (threadId: string, sourceId: string, signal: AbortSignal) =>
@@ -202,7 +206,7 @@ export const presetsApi = {
     body: {
       name: body.name,
       description: body.description,
-      ...(body.inheritTurnGrant !== undefined ? { inheritTurnGrant: body.inheritTurnGrant } : {}),
+      ...(body.runtimeMode !== undefined ? { runtimeMode: body.runtimeMode } : {}),
       selection: wireSelection(body.selection),
       ...(body.id !== undefined ? { id: body.id } : {}),
       ...(body.skills !== undefined ? { skills: body.skills.map(skill => ({ ...skill })) } : {}),

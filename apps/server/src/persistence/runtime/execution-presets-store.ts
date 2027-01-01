@@ -1,14 +1,32 @@
 import { randomUUID } from "node:crypto";
-import type { AgentPreset, Crew, SaveAgentPresetBody, SaveCrewBody } from "@workloom/contracts";
+import type { AgentPreset, Crew, PresetSourceVersion, SaveAgentPresetBody, SaveCrewBody } from "@workloom/contracts";
 import { asc, eq, inArray, isNull, or } from "drizzle-orm";
 import type { ExecutionPresetsStore, Mutable } from "../../shared/ports/execution-presets.ts";
 import { type SqliteDb, withWriteTx } from "../sqlite.ts";
 import { agentPresets, crews } from "./schema.ts";
 
-function toAgentPreset(row: typeof agentPresets.$inferSelect): Mutable<AgentPreset> {
+const presetFields = {
+  id: agentPresets.id,
+  runtimeMode: agentPresets.runtimeMode,
+  runtimeModeReselectionRequired: agentPresets.runtimeModeReselectionRequired,
+  name: agentPresets.name,
+  description: agentPresets.description,
+  instanceId: agentPresets.instanceId,
+  model: agentPresets.model,
+  optionsJson: agentPresets.optionsJson,
+  skillsJson: agentPresets.skillsJson,
+  prompt: agentPresets.prompt,
+  refsJson: agentPresets.refsJson,
+  projectId: agentPresets.projectId,
+  createdAt: agentPresets.createdAt,
+  updatedAt: agentPresets.updatedAt,
+};
+
+function toAgentPreset(row: Pick<typeof agentPresets.$inferSelect, keyof typeof presetFields>): Mutable<AgentPreset> {
   return {
     id: row.id,
-    inheritTurnGrant: row.inheritTurnGrant,
+    ...(row.runtimeMode !== null && { runtimeMode: row.runtimeMode }),
+    ...(row.runtimeModeReselectionRequired && { runtimeModeReselectionRequired: true as const }),
     name: row.name,
     description: row.description,
     selection: {
@@ -65,10 +83,16 @@ function isVisibleInScope(recordProjectId: string | null | undefined, scopeProje
   return recordProjectId == null || (scopeProjectId != null && recordProjectId === scopeProjectId);
 }
 
+export function isCurrentPresetVersion(db: SqliteDb, snapshot: PresetSourceVersion): boolean {
+  const row = db.select(presetFields).from(agentPresets).where(eq(agentPresets.id, snapshot.presetId)).get();
+  return !!row && !row.runtimeModeReselectionRequired && row.updatedAt === snapshot.presetUpdatedAt &&
+    (row.runtimeMode ?? undefined) === snapshot.runtimeMode;
+}
+
 export function createExecutionPresetsStore(db: SqliteDb): ExecutionPresetsStore {
   return {
     listVisiblePresets: (scopeProjectId) =>
-      db.select()
+      db.select(presetFields)
         .from(agentPresets)
         .where(scopeWhere(agentPresets.projectId, scopeProjectId))
         .orderBy(asc(agentPresets.name), asc(agentPresets.id))
@@ -76,7 +100,7 @@ export function createExecutionPresetsStore(db: SqliteDb): ExecutionPresetsStore
         .map(toAgentPreset),
 
     getPresetById: (presetId) => {
-      const row = db.select().from(agentPresets).where(eq(agentPresets.id, presetId)).get();
+      const row = db.select(presetFields).from(agentPresets).where(eq(agentPresets.id, presetId)).get();
       return row ? toAgentPreset(row) : null;
     },
 
@@ -84,15 +108,15 @@ export function createExecutionPresetsStore(db: SqliteDb): ExecutionPresetsStore
       const unique = dedupePresetIds(presetIds);
       const map = new Map<string, Mutable<AgentPreset>>();
       if (!unique.length) return map;
-      for (const row of db.select().from(agentPresets).where(inArray(agentPresets.id, unique)).all()) {
+      for (const row of db.select(presetFields).from(agentPresets).where(inArray(agentPresets.id, unique)).all()) {
         map.set(row.id, toAgentPreset(row));
       }
       return map;
     },
 
-    savePreset: (body: SaveAgentPresetBody, at) => withWriteTx(db, tx => {
+    savePreset: (body: SaveAgentPresetBody, at, confirmedRuntimeMode) => withWriteTx(db, tx => {
       const values = {
-        ...(body.inheritTurnGrant !== undefined && { inheritTurnGrant: body.inheritTurnGrant }),
+        ...(body.runtimeMode !== undefined && { runtimeMode: body.runtimeMode }),
         name: body.name,
         description: body.description,
         instanceId: body.selection.instanceId,
@@ -113,10 +137,12 @@ export function createExecutionPresetsStore(db: SqliteDb): ExecutionPresetsStore
         updatedAt: at,
       };
       if (body.id === undefined) {
-        const row = tx.insert(agentPresets).values({ id: randomUUID(), inheritTurnGrant: true, ...values, createdAt: at }).returning().get()!;
+        const row = tx.insert(agentPresets).values({ id: randomUUID(), ...values, createdAt: at }).returning(presetFields).get()!;
         return toAgentPreset(row);
       }
-      const row = tx.update(agentPresets).set(values).where(eq(agentPresets.id, body.id)).returning().get();
+      const row = tx.update(agentPresets).set({ ...values,
+        ...(confirmedRuntimeMode && { runtimeModeReselectionRequired: false }),
+      }).where(eq(agentPresets.id, body.id)).returning(presetFields).get();
       return row ? toAgentPreset(row) : null;
     }),
 
@@ -146,9 +172,9 @@ export function createExecutionPresetsStore(db: SqliteDb): ExecutionPresetsStore
 
       const uniquePresetIds = dedupePresetIds(body.presetIds);
       const existingPresetIds = new Set(existing?.presetIdsJson ?? []);
-      const presetsById = new Map<string, typeof agentPresets.$inferSelect>();
+      const presetsById = new Map<string, Pick<typeof agentPresets.$inferSelect, "id" | "projectId">>();
       if (uniquePresetIds.length) {
-        for (const row of tx.select().from(agentPresets).where(inArray(agentPresets.id, uniquePresetIds)).all()) {
+        for (const row of tx.select({ id: agentPresets.id, projectId: agentPresets.projectId }).from(agentPresets).where(inArray(agentPresets.id, uniquePresetIds)).all()) {
           presetsById.set(row.id, row);
         }
       }
