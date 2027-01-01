@@ -109,6 +109,12 @@ export const memberDirectoryResponseSchema = z.object({
 });
 export type MemberDirectoryResponse = DeepReadonly<z.infer<typeof memberDirectoryResponseSchema>>;
 
+export const memberAccessResponseSchema = z.object({
+  member: delegationMemberSummarySchema,
+  readable: z.boolean(),
+});
+export type MemberAccessResponse = DeepReadonly<z.infer<typeof memberAccessResponseSchema>>;
+
 export const memberDetailResponseSchema = z.object({
   member: delegationMemberSummarySchema,
   runs: z.array(memberRunAttemptDetailSchema),

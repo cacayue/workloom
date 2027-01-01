@@ -9,7 +9,7 @@ import { CopyThreadReference } from "./thread-reference";
 import { ThreadLifecycleAction } from "./thread-lifecycle-action";
 import { ConversationMotionSuppressed } from "./composer-primary-action";
 import { usePanelNavigationSuppression } from "@/components/ui/motion";
-import { useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQueries } from "@tanstack/react-query";
 import { History } from "lucide-react";
 import { apiQuery } from "@/api/orpc-client";
@@ -83,17 +83,31 @@ export interface ConversationExecutionContext {
   readonly undoOverride: (presetSelection?: ModelSelection, presetRuntimeMode?: RuntimeMode) => void;
 }
 
-export function Conversation(props: Parameters<typeof useConversationController>[0] & {
+type ConversationProps = Parameters<typeof useConversationController>[0] & {
   promoted?: boolean;
   useExecution?: ((ctx: ConversationExecutionContext | null) => ConnectedComposerExecution | undefined) | undefined;
-}) {
+};
+
+function DecisionDock() {
+  return useContext(DelegationContext)?.dock;
+}
+
+export function Conversation(props: ConversationProps) {
   const delegation = useContext(DelegationContext);
+  return <ConversationBody {...props} tasks={delegation?.items} managesDecisions={delegation?.managesDecisions} />;
+}
+
+// A member stream update may change the dock without changing the parent controller's inputs.
+const ConversationBody = memo(function ConversationBody({ tasks, managesDecisions, ...props }: ConversationProps & {
+  tasks: NonNullable<React.ContextType<typeof DelegationContext>>["items"] | undefined;
+  managesDecisions: boolean | undefined;
+}) {
   const { layout, transcript, composer, queue } = useConversationController(props);
   const { missing, t, tErr, error, projectsFailed, renderReconnectError, navigationKey, localDraft, thread, lifecycleTarget, isSettled, settling, pending, settleBlocked, changeLifecycle, project, fallbackProject, contextDisabled, selectProject } = layout;
   const { id, onForked, prompt, retryTurn, providers, notices, live, snapshot, isStopping, pendingMessage, requests, requestsReady, refresh, lastContextRun } = transcript;
   const { mainPresetId, hasPresetBaseline, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl, selectSlot, slotInvalid, workspaceProbeFailed, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed } = composer;
   const { queued, ctx, steerReady, stopping, cooldown, activeRun, mutate, editQueued } = queue;
-  const noticesView = useMemberNotices(snapshot?.inputs, delegation?.items ?? snapshot?.delegations?.items,
+  const noticesView = useMemberNotices(snapshot?.inputs, tasks ?? snapshot?.delegations?.items,
     thread?.queueState === "active" && queued.length === 1 ? queued[0] : undefined);
   const composerEditorRef = useRef<ComposerFocusHandle | null>(null);
   const citationJumpRef = useRef<((cmd: CitationNavigationCommand) => void) | null>(null);
@@ -249,7 +263,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
       promptSummary: decision.promptSummary,
     }))
     : [];
-  const standaloneHistory = !delegation?.managesDecisions && historyItems.length > 0;
+  const standaloneHistory = !managesDecisions && historyItems.length > 0;
   const historyMenu = standaloneHistory && (
     <TurnActionMenu
       triggerRef={historyTrigger}
@@ -283,7 +297,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
   ) : null;
 
   if (missing) return <div className="p-4"><Banner role="alert" tone="amber">{tErr("codeThreadNotFound")}</Banner></div>;
-  const tray = thread && <QueueTray resumeKey={queue.resumeKey} items={toQueueTrayItems(queued, ctx, t, delegation?.items ?? snapshot?.delegations?.items)} queueState={thread.queueState} queuePauseReason={thread.queuePauseReason} canSteer={steerReady}
+  const tray = thread && <QueueTray resumeKey={queue.resumeKey} items={toQueueTrayItems(queued, ctx, t, tasks ?? snapshot?.delegations?.items)} queueState={thread.queueState} queuePauseReason={thread.queuePauseReason} canSteer={steerReady}
               renderDetails={inputId => <InspectionAction target={{ by: "input", id: inputId }} />}
               busy={!!pending || stopping || cooldown || !!activeRequests.length} editingInputId={edit?.inputId}
               heldRun={!!queue.held}
@@ -369,8 +383,8 @@ export function Conversation(props: Parameters<typeof useConversationController>
         }
         composerLead={
           <>
-            {delegation?.dock}
-            {!delegation?.managesDecisions && (activeRequests.length > 0 || !!snapshot?.requestReviews?.length) && (
+            <DecisionDock />
+            {!managesDecisions && (activeRequests.length > 0 || !!snapshot?.requestReviews?.length) && (
               <RuntimeRequestDock pendingApproval={activeRequests.some(request => request.kind === "approval")}>
                 {snapshot?.requestReviews?.map(review => (
                   <DecisionReceiptRow key={id ? decisionKey(id, review.attemptId, review.requestId) : JSON.stringify([review.attemptId, review.requestId])}
@@ -480,4 +494,4 @@ export function Conversation(props: Parameters<typeof useConversationController>
     </MemberNotices>
     </LiveRunInspection>
   );
-}
+});

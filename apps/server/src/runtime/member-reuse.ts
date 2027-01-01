@@ -124,7 +124,7 @@ export function unauthorizedReuseEligibility(): MemberReuseEligibility {
   };
 }
 
-async function isChildThreadAuthorized(
+export async function isChildThreadAuthorized(
   authorize: ((threadId: string) => Promise<void>) | undefined,
   childThreadId: string,
 ): Promise<boolean> {

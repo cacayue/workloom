@@ -18,7 +18,8 @@ recheck_when: src/index.ts、src/provider/providers-contract.ts、src/runtime/de
 
 ## 按动作查报文
 
-- [线程读取](src/runtime/thread-read.ts)保留成员通知来源。排队受理时已有输入 ID，运行 ID 仍可为空；[回执存储](../../apps/server/src/persistence/runtime/runtime-store.ts)与[桌面重放](../../apps/desktop/src/features/thread/DOCUMENTATION.md#刷新前后还能重放同一命令吗)按命令身份核对。成员目录与详情通过 [threadsContract](src/runtime/thread-contract.ts) 的 `listMembers` / `readMemberDetail` 暴露 [member-projection](src/runtime/member-projection.ts) 权威投影。
+- [线程读取](src/runtime/thread-read.ts)保留成员通知来源。排队受理时已有输入 ID，运行 ID 仍可为空；[回执存储](../../apps/server/src/persistence/runtime/runtime-store.ts)与[桌面重放](../../apps/desktop/src/features/thread/DOCUMENTATION.md#刷新前后还能重放同一命令吗)按命令身份核对。
+- [成员读取](src/runtime/thread-contract.ts)：`readMemberAccess` 返回成员摘要和 `readable`；传 `delegationId` 时必须匹配该成员的任务，不匹配返回 404，`member.latest*` 仍指最新任务。`listMembers` 加 `accessOnly: "true"` 可只查阅读权限，沿用目录的终态筛选和子成员拒绝标记。两项都不验证续发资格，未知时 `reuse.canFollowUp` 为 `false` 且不带原因码。续发资格用 `checkMemberReuse`，执行明细用 `readMemberDetail`；需要目录里的续发资格时省略 `accessOnly`。
 - [执行结果](src/runtime/execution-outcomes.ts)区分调用历史、运行状态和目标判定。线程快照的 `executionOutcomes` 可选；存在时覆盖所有可见本地运行，不受明细页限制。`executionOutcomes.throughSeq` 与快照水位一致。单轮刷新使用 `threads.executionOutcomes`。用户通过 `previewGitRefVerification` 查看固定目标，通过 `verifyGitRef` 提交确认。
 - [成员追问](src/runtime/thread-contract.ts)默认排队；只有显式 `steer` 可带 `expectedRunId`，省略时保留按当前可用 Run 插话的语义。成员更正的 `status` 描述输入状态；`deliveryUnknown: true` 表示驱动投递未确认，即使暂存已取消。
 - [实例列表、全量和单实例检测](src/provider/providers-contract.ts)共用[响应](src/provider/provider-protocol.ts)，providers 必有，drivers 可以省略。认证另传 instanceId、owner 与 flow；不从模型列表推断登录结果。

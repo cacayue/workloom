@@ -19,6 +19,7 @@ import {
 import { extractSkillMentions, skillMentionText } from "./skill-receipt.ts";
 import {
   isMemberCancelled,
+  readMemberAccessDirectory,
   readMemberCanFollowUpTx,
   readMemberDetailProjection,
   readMemberDirectoryProjection,
@@ -1088,6 +1089,10 @@ export function createDelegationStore(db: SqliteDb) {
 
     projectMembers(query: MemberDirectoryQuery, currentParentRunId?: string) {
       return readMemberDirectoryProjection(db, query, currentParentRunId);
+    },
+
+    projectMemberAccess(query: MemberDirectoryQuery) {
+      return readMemberAccessDirectory(db, query);
     },
 
     steerExecutionRunId(row: DelegationRecord) {

@@ -288,9 +288,14 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
         facadeResponse(() => host.orchestration.facade.listMembers(params.threadId, {
           ...(query?.includeTerminal !== undefined && { includeTerminal: booleanQuery(query.includeTerminal) }),
           ...(query?.childThreadId !== undefined && { childThreadId: query.childThreadId }),
+          ...(query?.accessOnly === "true" && { accessOnly: true }),
         }))),
       readMemberDetail: threads.readMemberDetail.handler(({ input: { params } }) =>
         facadeResponse(() => host.orchestration.facade.readMemberDetail(params.threadId, params.childThreadId))),
+      readMemberAccess: threads.readMemberAccess.handler(({ input: { params, query } }) =>
+        facadeResponse(() => host.orchestration.facade.readMemberAccess(params.threadId, params.childThreadId, query?.delegationId))),
+      checkMemberReuse: threads.checkMemberReuse.handler(({ input: { params } }) =>
+        facadeResponse(() => host.orchestration.facade.checkMemberReuse(params.threadId, params.childThreadId))),
       readDelegationResult: threads.readDelegationResult.handler(({ input: { params, query } }) =>
         runtimeResponse(async () => {
           try {

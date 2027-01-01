@@ -1,5 +1,6 @@
 export const delegationResources = {
   "zh-Hans": {
+    delegationTaskUnavailable: "无法读取这条成员任务。",
     delegationResultRetry: "重试读取",
     delegationRefsHeading: "附带引用",
     delegationRawRefsDiagnostics: "原始引用记录（仅诊断）",
@@ -65,6 +66,7 @@ export const delegationResources = {
     delegationUnreadCount_other: "新消息 {{count}}",
   },
   en: {
+    delegationTaskUnavailable: "This member task is unavailable.",
     delegationResultRetry: "Retry",
     delegationRefsHeading: "References",
     delegationRawRefsDiagnostics: "Raw reference records (diagnostics only)",
