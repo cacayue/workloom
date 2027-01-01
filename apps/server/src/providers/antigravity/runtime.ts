@@ -233,6 +233,8 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
             catch: () => failure("无法定位原生回合"),
           });
           if (latestTurn) return yield* Effect.fail(failure("会话忙"));
+          const denied = turn.authorizeStart?.();
+          if (denied) return yield* Effect.fail(denied);
           const providerTurnId =
             sessionId +
             ":" +
@@ -295,7 +297,7 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
                   current.fail("ACP 请求失败或连接中断，未自动重发"),
                 ),
               ),
-              Effect.forkIn(scope),
+              Effect.forkIn(scope, { startImmediately: true }),
             );
           return providerTurnId;
         }),

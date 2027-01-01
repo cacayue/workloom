@@ -374,6 +374,11 @@ export function useConversationController({ model, actions, stream }: {
     setBusy: busy => setPending(busy ? "send" : undefined), setFailure, refresh,
   });
 
+  const reviseHead = useTurnRetry(selection, mode, {
+    blocked: !!(sendBlocked || runState || cooldown || draft.pendingCommand || draft.commandId),
+    setBusy: busy => setPending(busy ? "queue" : undefined), setFailure, refresh,
+  });
+
   function editQueued(key: string) {
     const item = queued.find(i => i.id === key);
     if (id && item && canReviseQueued(item) && !edit) {
@@ -499,6 +504,19 @@ export function useConversationController({ model, actions, stream }: {
       if (editHasCitations && !citationSupported && id) {
         setNotice({ id, text: t("citationUnsupportedHost") });
         return;
+      }
+      if (original && original === queued[0] && original.sourceKind === "user" && original.lastPreflightError &&
+        snapshot?.thread.queuePauseReason === "preflight_failed") {
+        if (!id || !selection || !reviseHead) return;
+        const mentions = extractExecutionMentionRefs(submission.chipDoc);
+        return reviseHead(original, {
+          body: {
+            prompt: submission.prompt, attachments, selection, policy: { runtimeMode: mode },
+            ...(submission.promptFragments?.length && { promptFragments: submission.promptFragments }),
+            ...(mentions.length && { executionMentions: mentions }),
+          },
+          accepted: () => setQueueEdit(id),
+        });
       }
       return mutate(edit.inputId, {
         kind: "edit",

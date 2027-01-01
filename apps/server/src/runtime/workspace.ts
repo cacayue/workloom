@@ -1,5 +1,5 @@
 import type { ServerSettings } from "@workloom/contracts";
-import { git, readGitWorktrees, isDirty, workspaceGit } from "./workspace-git.ts";
+import { git, readGitWorktree, readGitWorktrees, isDirty, workspaceGit } from "./workspace-git.ts";
 import { constants } from "node:fs";
 import { access, mkdir, readdir, lstat, realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
@@ -51,16 +51,21 @@ async function directoryKey(path: string) {
 
 async function checkoutIdentity(root: string) {
   try {
-    let top: string;
+    const args = ["-C", root, "rev-parse", "--path-format=absolute"];
+    let paths: string[];
     try {
-      top = (await git(["-C", root, "rev-parse", "--show-toplevel"])).replace(/\n$/, "");
+      paths = (await git([...args, "--show-toplevel", "--git-common-dir"])).replace(/\n$/, "").split("\n");
     } catch (error) {
       if (error instanceof Error && "stderr" in error && typeof error.stderr === "string" &&
           error.stderr.startsWith("fatal: not a git repository ") && !await hasGitMarker(root)) return null;
       throw error;
     }
-    if (await realpath(top) !== root) throw unavailable();
-    const common = (await git(["-C", root, "rev-parse", "--path-format=absolute", "--git-common-dir"])).replace(/\n$/, "");
+    // Git prints both paths on separate lines. Read them individually when a path contains a newline.
+    const [top, common] = paths.length === 2 ? paths : [
+      (await git([...args, "--show-toplevel"])).replace(/\n$/, ""),
+      (await git([...args, "--git-common-dir"])).replace(/\n$/, ""),
+    ];
+    if (!top || !common || await realpath(top) !== root) throw unavailable();
     return await realpath(common);
   } catch {
     throw unavailable();
@@ -76,8 +81,7 @@ async function inspectCheckout(root: string, project: Pick<Project, "workspaceRo
     if (root !== project.workspaceRoot) throw unavailable();
     return null;
   }
-  const records = await readGitWorktrees(["-C", root]).catch(() => { throw unavailable(); });
-  const state = records.get(root);
+  const state = await readGitWorktree(root).catch(() => { throw unavailable(); });
   if (!state || state.prunable) throw unavailable();
   return state;
 }

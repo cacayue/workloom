@@ -22,6 +22,7 @@ export function toProviderSessionError(
         cause: error,
       });
     case "CodexAppServerProtocolError":
+      if (error.operation === "dispatch-authority-changed" && error.cause instanceof ProviderSessionError) return error.cause;
       return codexSessionError(`codex.protocol.${error.operation}`, {
         message: error.message,
         cause: error,

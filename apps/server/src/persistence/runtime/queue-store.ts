@@ -19,10 +19,6 @@ import { agentPresets, attempts, commandReceipts, continuityAnchors, crews, dele
 import { appendThreadEvent, invalidateBoard } from "./thread-events.ts";
 import { managedChild, normalizeThreadBinding, readWorkspaceBinding } from "./workspace-store.ts";
 
-function activeQueue() {
-  return and(eq(threads.queueState, "active"), isNull(threads.archivedAt));
-}
-
 function directoryKey(path: string) {
   try { return realpathSync(path); } catch { return resolve(path); }
 }
@@ -91,7 +87,7 @@ export function pauseUnknownSteer(db: WriteTxDb, id: string, threadId: string, a
   pauseForPreflight(db, threadId, at);
 }
 
-function pauseForPreflight(db: WriteTxDb, threadId: string, at: string) {
+export function pauseForPreflight(db: WriteTxDb, threadId: string, at: string) {
   db.update(threads).set({ queueState: "paused", queuePauseReason: "preflight_failed", updatedAt: at }).where(eq(threads.id, threadId)).run();
   publishThreadState(db, threadId, at);
 }
@@ -160,28 +156,41 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
   const updatePositions = (rows: ReturnType<typeof inbox>, at: string) => rows.forEach((entry, position) => {
     if (entry.position !== position) db.update(inputs).set({ position, updatedAt: at }).where(eq(inputs.id, entry.id)).run();
   });
-  const nextInput = (skipThreads?: ReadonlySet<string>): ThreadInput | null => {
+  function eligibleHead(threadId?: string, retryOnly = false, skipThreads?: ReadonlySet<string>) {
     const row = db.select({ input: inputs }).from(inputs).innerJoin(threads, eq(inputs.threadId, threads.id))
-      .where(and(queued, skipThreads?.size ? notInArray(inputs.threadId, [...skipThreads]) : undefined, activeQueue(), isNull(inputs.targetRunId), notExists(db.select().from(runs)
-        .where(and(eq(runs.threadId, threads.id), inArray(runs.status, [...ACTIVE_RUN_STATUSES]))))))
+      .where(and(queued, threadId ? eq(threads.id, threadId) : undefined,
+        skipThreads?.size ? notInArray(inputs.threadId, [...skipThreads]) : undefined,
+        isNull(threads.archivedAt), isNull(threads.settledAt),
+        retryOnly ? and(eq(threads.queueState, "paused"), eq(threads.queuePauseReason, "preflight_failed"), eq(threads.readOnly, false))
+          : eq(threads.queueState, "active"),
+        sql`not exists (select 1 from ${inputs} reserved
+          where reserved.thread_id = ${threads.id} and reserved.status = 'queued' and reserved.target_run_id is not null)`,
+        notExists(db.select().from(runs)
+          .where(and(eq(runs.threadId, threads.id), inArray(runs.status, [...ACTIVE_RUN_STATUSES]))))))
       .orderBy(...order).get()?.input;
-    return row ? toThreadInput(row) : null;
-  };
+    // An uncertain steer reserves the head; never skip past it, even during recovery.
+    return row && row.targetRunId === null ? toThreadInput(row) : null;
+  }
+  const nextInput: HostExecutionStore["nextInput"] = (skipThreads, retryThreadId) =>
+    eligibleHead(retryThreadId, retryThreadId !== undefined, skipThreads);
   return {
     nextInput,
     finishPreflight: (head, result, at, pending = false, options) => observedWrite(db, (db, decided) => {
-      if (!isDeepStrictEqual(nextInput(options?.skipThreads), head)) return null;
+      if (!isDeepStrictEqual(eligibleHead(head.threadId, options?.retryOnly), head)) return null;
       const { threadId } = head;
       const prompt = head.prompt;
       const thread = db.select().from(threads).where(eq(threads.id, threadId)).get()!;
-      const headRow = db.select({ expectedBindingJson: inputs.expectedBindingJson }).from(inputs).where(eq(inputs.id, head.id)).get();
+      const expected = db.select({ binding: inputs.expectedBindingJson }).from(inputs).where(eq(inputs.id, head.id)).get()?.binding;
       const currentBinding = normalizeThreadBinding(thread);
+      const current = readWorkspaceBinding(db, currentBinding);
+      const currentRoot = current.slot?.checkoutPath ?? current.project?.workspaceRoot;
       if (pending) {
         const { code, message } = new RuntimeError("Runtime:PendingRequestBlocksAction");
         result = { error: { code, message } };
       } else if (
-        (headRow?.expectedBindingJson && !isDeepStrictEqual(headRow.expectedBindingJson, currentBinding)) ||
-        ("binding" in result && !isDeepStrictEqual(result.binding, readWorkspaceBinding(db, currentBinding)))
+        (expected && (!isDeepStrictEqual(normalizeThreadBinding(expected), currentBinding) ||
+          (expected.checkoutRoot !== undefined && expected.checkoutRoot !== currentRoot))) ||
+        ("binding" in result && !isDeepStrictEqual(result.binding, current))
       ) {
         const { code, message } = new RuntimeError("Runtime:ThreadBindingChanged");
         result = { error: { code, message } };
@@ -215,12 +224,18 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
         return null;
       }
       const run = { id: randomUUID(), inputId: head.id, threadId, firstContext: result.firstContext, status: "queued", createdAt: at } satisfies Run;
-      db.insert(runs).values({ ...run, firstContextJson: run.firstContext }).run();
       const writerBlocked =
         result.firstContext.policy.runtimeMode !== "read-only" &&
         options?.isWriterBlockedForCwd?.(result.firstContext.policy.cwd) === true;
-      const available = !writerBlocked &&
-        admitCheckout(db, run.id, result.firstContext.policy);
+      const blocked = writerBlocked || (options?.retryOnly && result.firstContext.policy.runtimeMode !== "read-only" &&
+        checkoutWriters(db, result.firstContext.policy.cwd).some(writer => writer.cleanup === "pending"));
+      if (options?.retryOnly && blocked) {
+        db.update(inputs).set({ lastPreflightErrorJson: { code: "Workspace:Busy", message: "原写者退出状态未确认或工作区正在清理。" }, updatedAt: at })
+          .where(eq(inputs.id, head.id)).run();
+        return null;
+      }
+      db.insert(runs).values({ ...run, firstContextJson: run.firstContext }).run();
+      const available = !blocked && admitCheckout(db, run.id, result.firstContext.policy);
       if (child) {
         const recovering = db.update(delegations).set({ status: restart ? "recovering" : available ? "starting" : "queued", boundRunId: run.id, boundAttemptId: null, updatedAt: at })
           .where(eq(delegations.id, child.id)).returning().get();
@@ -298,7 +313,7 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
 
         const thread = db.select({ projectId: threads.projectId, worktreeId: threads.worktreeId })
           .from(threads).where(eq(threads.id, threadId)).get();
-        const expectedBindingJson = thread ? normalizeThreadBinding(thread) : null;
+        const expectedBindingJson = row.expectedBindingJson ?? (thread ? normalizeThreadBinding(thread) : null);
         checkReferences(db, { threadId, references: nextReferences });
         db.update(inputs).set({
           referencesJson: action.promptFragments !== undefined ? (nextReferences.length ? [...nextReferences] : null) : action.references,

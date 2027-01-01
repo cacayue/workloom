@@ -18,6 +18,8 @@ export interface ManagedServerProvider {
   /** Start or join the one-time startup probe; later explicit refreshes are independent. */
   readonly ensureFirstCheck?: Effect.Effect<ServerProvider>;
   readonly refresh: Effect.Effect<ServerProvider>;
+  /** Undefined while a refresh is pending or was interrupted before publication. */
+  readonly refreshEpoch?: () => number | undefined;
   readonly streamChanges: Stream.Stream<ServerProvider>;
   /** Merge windows by ID and set any authLabel; an update with no window leaves the snapshot untouched. */
   readonly applyUsageLimits: (update: ProviderUsageLimitsReport) => Effect.Effect<void>;

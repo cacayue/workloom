@@ -33,7 +33,8 @@ export interface CodexStatusProbeInput {
     readonly instanceId: ProviderInstanceId;
     readonly settings: CodexSettings;
     readonly env: Readonly<Record<string,string>>;
-    readonly host: ProviderHost
+    readonly host: ProviderHost;
+    readonly executionOnly?: boolean;
 }
 
 export interface CodexStatusProbeResult {
@@ -177,7 +178,7 @@ export function makeDefaultCodexStatusProbe(
     spawner: CreateCodexDriverOptions["spawner"],
     acquire: AcquireReadClient,
 ): (input: CodexStatusProbeInput) => Effect.Effect<CodexStatusProbeResult> {
-    return ({ settings, env, host }) => Effect.suspend(() => {
+    return ({ settings, env, host, executionOnly }) => Effect.suspend(() => {
         let initialized: { version: string | null } | undefined;
         const budget = resolveProbeBudgetMs(process.env.WORKLOOM_PROBE_TIMEOUT_MS);
         return runLayeredProbe(stage => Effect.scoped(Effect.gen(function* () {
@@ -195,7 +196,7 @@ export function makeDefaultCodexStatusProbe(
                 onSuccess: (models): CodexStatusProbeResult => ({ ...base, status: "ready", models }),
                 onFailure: (error): CodexStatusProbeResult => ({ ...base, status: "warning", models: [], diagnostic: error, message: error.message }),
             }));
-            if (auth.status !== "authenticated") return status;
+            if (executionOnly || auth.status !== "authenticated") return status;
             const usageLimits = yield* stage("limits", readLimits(client), true).pipe(
                 Effect.catch(error => Effect.succeed({
                     checkedAt: new Date().toISOString(), windows: [], unavailable: { reason: "probeFailed" as const, message: error.message },

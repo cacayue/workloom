@@ -29,7 +29,7 @@ export const measurementPoint = z.discriminatedUnion("source", [
   point.extend({ ...links, source: z.literal("runtime"), stage: z.enum(["claim_next_tx", "record_intent_tx", "record_settlement_tx", "settle_active_tx", "record_compaction_tx", "record_identity_tx",
     "invalid_input", "admission", "accepted", "rejected", "replay", "queued", "steer", "preflight", "preflight_paused", "scheduled",
     "session_open", "session_resume", "session_reuse", "context", "dispatch", "dispatch_failed", "compaction",
-    "approval", "user_input", "member_wait", "settlement", "terminal", "backfill", "prepare", "checkpoint_before", "checkpoint_after", "ledger", "intent", "steer_failed", "answer"]) }),
+    "approval", "user_input", "member_wait", "settlement", "terminal", "backfill", "prepare", "isolate", "isolate_source", "isolate_checkout", "isolate_register", "resolve_model", "model_snapshot", "model_refresh", "prepare_workspace", "claim_attachments", "checkpoint_before", "checkpoint_after", "ledger", "intent", "steer_failed", "answer"]) }),
   point.extend({ ...links, source: z.literal("provider"), stage: z.enum(["activity", "first_token", "first_text", "tool"]) }),
   point.extend({ source: z.literal("persistence"), stage: z.enum(["write_wait", "commit"]) }),
 ]);
