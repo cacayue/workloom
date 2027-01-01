@@ -2,6 +2,7 @@
 milestone: M1.11
 feature: foundation
 status: done
+ref: https://github.com/cacayue/workloom/issues/886
 ---
 
 # [Docs] 子代理会话读取链路精简与首屏验收
