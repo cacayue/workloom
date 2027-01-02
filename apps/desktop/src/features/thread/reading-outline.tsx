@@ -1,5 +1,5 @@
-import { List, PanelLeftClose } from "lucide-react";
-import { type KeyboardEvent, useCallback, useLayoutEffect, useEffect, useRef, useState } from "react";
+import { List, PanelLeftClose, Pin } from "lucide-react";
+import { type KeyboardEvent as ReactKeyboardEvent, useCallback, useLayoutEffect, useEffect, useRef, useState } from "react";
 import { StatusDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
@@ -34,22 +34,30 @@ export function ReadingOutline({ turns, activeRunId, sideGutter, onSelect, initi
   initiallyOpen?: boolean;
 }) {
   const { t } = useTranslation("workbench");
-  const [open, setOpen] = useState(initiallyOpen);
+  const [mode, setMode] = useState<"closed" | "preview" | "pinned">(initiallyOpen ? "pinned" : "closed");
+  const open = mode !== "closed";
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
   const toggle = useRef<HTMLButtonElement>(null);
   const overlay = sideGutter < 268;
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (!overlay || !open) return;
+    if (!open || (!overlay && mode === "pinned")) return;
+    function escape(event: KeyboardEvent) {
+      if (mode === "preview" && event.key === "Escape") setMode("closed");
+    }
+    document.addEventListener("keydown", escape);
     function dismiss(event: Event) {
-      if (event.target instanceof Node && !panel.current?.contains(event.target)) setOpen(false);
+      if (event.target instanceof Node && !panel.current?.contains(event.target)) setMode("closed");
     }
     document.addEventListener("pointerdown", dismiss);
     document.addEventListener("focusin", dismiss);
     return () => {
+      document.removeEventListener("keydown", escape);
       document.removeEventListener("pointerdown", dismiss);
       document.removeEventListener("focusin", dismiss);
     };
-  }, [overlay, open]);
+  }, [overlay, open, mode]);
 
   useLayoutEffect(() => {
     const item = panel.current?.querySelector<HTMLElement>('[aria-current="location"]');
@@ -64,13 +72,18 @@ export function ReadingOutline({ turns, activeRunId, sideGutter, onSelect, initi
   if (!turns.length) return null;
 
   function close() {
-    setOpen(false);
+    setMode("closed");
     toggle.current?.focus();
   }
 
-  function handleKey(event: KeyboardEvent<HTMLButtonElement>) {
-    if (event.key === "Escape" && open) close();
+  function handleKey(event: ReactKeyboardEvent<HTMLButtonElement>) {
+    if (event.key === "Escape" && open) {
+      event.stopPropagation();
+      close();
+    }
   }
+
+  const action = mode === "preview" ? "pinReadingOutline" : open ? "closeReadingOutline" : "openReadingOutline";
 
   return (
     <aside
@@ -78,12 +91,27 @@ export function ReadingOutline({ turns, activeRunId, sideGutter, onSelect, initi
       style={{ left: Math.max(0, sideGutter - 64) }}
       className="pointer-events-auto absolute top-6 z-20"
       ref={panel}
+      onPointerEnter={() => window.clearTimeout(timer.current)}
+      onPointerLeave={() => {
+        window.clearTimeout(timer.current);
+        if (mode === "preview" && !panel.current?.querySelector("nav :focus-visible")) {
+          timer.current = window.setTimeout(() => setMode(current => current === "preview" ? "closed" : current), 180);
+        }
+      }}
     >
       <div className="flex h-8 w-8 items-center justify-center">
-        <Button onKeyDown={handleKey} ref={toggle} size="iconSm" variant="ghost" aria-expanded={open}
-          aria-label={t(open ? "closeReadingOutline" : "openReadingOutline")} title={t(open ? "closeReadingOutline" : "openReadingOutline")}
-          onClick={() => setOpen(!open)}>
-          {open ? <PanelLeftClose /> : <List />}
+        <Button onKeyDown={handleKey} ref={toggle} size="iconSm" className="size-8 hover:bg-hover [&_svg]:size-4" variant="ghost" aria-expanded={open}
+          aria-label={t(action)}
+          onPointerEnter={event => {
+            if (event.pointerType !== "mouse" || open) return;
+            timer.current = window.setTimeout(() => setMode("preview"), 220);
+          }}
+          onPointerLeave={() => window.clearTimeout(timer.current)}
+          onClick={() => {
+            window.clearTimeout(timer.current);
+            setMode(mode === "pinned" ? "closed" : "pinned");
+          }}>
+          {mode === "preview" ? <Pin /> : open ? <PanelLeftClose /> : <List />}
         </Button>
       </div>
       {open ? (
@@ -98,7 +126,7 @@ export function ReadingOutline({ turns, activeRunId, sideGutter, onSelect, initi
                   aria-current={current ? "location" : undefined}
                   onClick={() => {
                     onSelect(turn.runId);
-                    if (overlay) close();
+                    if (overlay || mode === "preview") close();
                   }}
                   className={cn("relative flex w-full items-center gap-2 rounded-md px-3 text-left hover:bg-hover",
                     overlay ? "min-h-8 py-1" : "h-8",
@@ -112,17 +140,21 @@ export function ReadingOutline({ turns, activeRunId, sideGutter, onSelect, initi
           </div>
         </nav>
       ) : turns.length > 1 && (
-        <div className="mt-2 flex max-h-[min(52vh,440px)] flex-col overflow-y-auto [scrollbar-width:none]">
+        <div className="group/rail mt-2 flex max-h-[min(52vh,440px)] flex-col overflow-y-auto [scrollbar-width:none]">
           {turns.map(turn => (
             <button key={turn.runId} type="button" aria-label={turn.promptSummary}
               aria-current={turn.runId === activeRunId ? "location" : undefined}
               title={turn.promptSummary + "\n" + turn.answerSnippet}
               onClick={() => onSelect(turn.runId)}
-              className={cn("group/turn flex h-5 shrink-0 items-center justify-center rounded-sm", sideGutter < 40 ? "w-3" : "w-8")}>
-              <span className={cn("h-0.5 rounded-full transition-colors",
+              className={cn("group/turn flex h-5 shrink-0 items-center justify-center rounded-sm", sideGutter < 40 ? "w-3 sm:w-6" : "w-8")}>
+              <span className={cn(
+                "pointer-events-none h-0.5 shrink-0 rounded-full motion-safe:transition-transform motion-safe:duration-150",
+                sideGutter < 40 ? "w-3 sm:w-6" : "w-7",
                 turn.runId === activeRunId
-                  ? ["bg-signal", sideGutter < 40 ? "w-2" : "w-4"]
-                  : ["bg-muted/50 group-hover/turn:bg-primary", sideGutter < 40 ? "w-1" : "w-2"])} />
+                  ? "scale-x-75 bg-signal group-hover/rail:scale-x-90"
+                  : "scale-x-50 bg-muted/60 group-hover/rail:scale-x-75 group-hover/turn:bg-primary group-focus-visible/turn:bg-primary",
+                "group-hover/turn:scale-x-100! group-focus-visible/turn:scale-x-100! group-hover/turn:scale-y-150 group-focus-visible/turn:scale-y-150",
+              )} />
             </button>
           ))}
         </div>
