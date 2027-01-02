@@ -84,6 +84,7 @@ export const createHttpTransportServer = ({ queryRunDetails, mcp, measurement, d
   const server = yield* Effect.acquireRelease(
     Effect.tryPromise(() => new Promise<ReturnType<typeof createServer>>((resolve, reject) => {
       const handle = (req: IncomingMessage, res: ServerResponse, connected?: () => void, excludeQuery?: () => void) => {
+        const entered = import.meta.filename.endsWith(".ts") ? performance.now() : undefined;
         const controller = new AbortController();
         res.on("close", () => { if (!res.writableEnded) controller.abort(); });
         let onStreamFailure: (() => void) | undefined;
@@ -143,8 +144,17 @@ export const createHttpTransportServer = ({ queryRunDetails, mcp, measurement, d
               const query = new URL(req.url!, "http://localhost").searchParams;
               const cursor = integerQuery(query.get("afterSeq") ?? undefined, 0);
               const includeCitations = query.get("citationVersion") === String(CITATION_VERSION);
+              const beforeAccess = entered === undefined ? undefined : performance.now();
               if (id) await host.threadRead.authorizeLocalRead(id);
+              const afterAccess = entered === undefined ? undefined : performance.now();
               const cursorForThread = id ? threadCursor(id) : undefined;
+              if (id && entered !== undefined && beforeAccess !== undefined && afterAccess !== undefined) {
+                res.setHeader("Server-Timing", [
+                  "entry;dur=" + (beforeAccess - entered).toFixed(2) + ";desc=" + Math.round(performance.timeOrigin + entered),
+                  "access;dur=" + (afterAccess - beforeAccess).toFixed(2),
+                  "cursor;dur=" + (performance.now() - afterAccess).toFixed(2),
+                ].join(", "));
+              }
               if (id && cursorForThread === undefined) throw new RuntimeError("Thread:NotFound");
               if (closing || res.destroyed) { res.end(); return; }
               res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform",

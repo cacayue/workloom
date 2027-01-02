@@ -1,3 +1,4 @@
+import type { ThreadSnapshotWithHistory } from "./thread-read.ts";
 import { pendingRequestSchema } from "./runtime-request.ts";
 import { z } from "zod";
 import type { DeepReadonly } from "../shared/primitives.ts";
@@ -58,3 +59,29 @@ export const threadIndexStreamEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("threads.heartbeat"), at: startedAt }),
 ]);
 export type ThreadIndexStreamEvent = DeepReadonly<z.infer<typeof threadIndexStreamEventSchema>>;
+
+// During the checkpoint interval, advance only the body of an already attributed
+// partial message. Never infer ownership from a provider turn id alone.
+export function withCurrentReply(snapshot: ThreadSnapshotWithHistory, live?: ThreadLiveSnapshot | null): ThreadSnapshotWithHistory {
+  if (!live?.streamingMessages.length || !snapshot.history || live.threadId !== snapshot.thread.id ||
+      live.runId !== snapshot.thread.activeRun?.runId) return snapshot;
+  const owner = snapshot.attempts.find(a => a.id === live.attemptId && a.runId === live.runId);
+  if (!owner || owner.native.kind !== "identified" || owner.instanceId !== live.providerId) return snapshot;
+  const turn = owner.native.turnId;
+  const updates = new Map(live.streamingMessages.map(m => [m.messageId, m]));
+  let changed = false;
+  const history = snapshot.history.map(entry => {
+    if (entry.status !== "available" || entry.binding.instanceId !== owner.instanceId ||
+        entry.binding.providerThreadId !== owner.providerThreadId) return entry;
+    const messages = entry.value.messages.map(message => {
+      if (message.role !== "assistant" || message.attemptId !== owner.id ||
+          message.providerTurnId !== turn || message.complete !== false) return message;
+      const next = updates.get(message.messageId);
+      if (!next || next.providerTurnId !== turn || !next.revision || next.revision <= (message.revision ?? 0)) return message;
+      changed = true;
+      return { ...message, text: next.text, revision: next.revision };
+    });
+    return { ...entry, value: { ...entry.value, messages } };
+  });
+  return changed ? { ...snapshot, history } : snapshot;
+}
