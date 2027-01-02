@@ -161,6 +161,10 @@ export function settleAttemptLocked(state: ExecutorState, active: ActiveAttempt,
     yield* Deferred.succeed(active.interruptReady, false);
     if (release) yield* active.lease.release;
     const exitConfirmed = fact.kind === "terminal" || fact.kind === "notSent" || fact.kind === "rejected";
-    state.options.onSettled?.(active.threadId, exitConfirmed);
+    // Retaining an event subscription across turns requires a reusable runtime.
+    const runtime = active.lease.runtime;
+    state.options.onSettled?.(active.threadId, exitConfirmed,
+      !delegated && fact.kind === "terminal" && fact.outcome === "completed" &&
+      !runtime.singleAttempt && runtime.canReuse !== undefined);
   });
 }

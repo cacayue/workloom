@@ -48,9 +48,9 @@ export interface ManagerState {
   closed: boolean;
 }
 
-/** 按 threadId 串行化会话生命周期操作，并按持有者/等待者引用计数安全回收锁条目。 */
+/** 按 threadId 串行化操作，并按持有者/等待者引用计数安全回收锁条目。 */
 export function withThreadLock<A, E, R>(
-  state: ManagerState,
+  state: Pick<ManagerState, "locks">,
   threadId: ThreadId,
   effect: Effect.Effect<A, E, R>,
 ): Effect.Effect<A, E, R> {

@@ -104,11 +104,14 @@ function createEntry(providerDrivers: ProviderDriverRegistry, instanceId: Provid
           driver: config.driver, instanceId, detail: "Provider instance identity mismatch.",
         }));
       }
-      const firstCheck = instance.enabled
-        ? yield* Effect.forkScoped((instance.snapshot.ensureFirstCheck ?? instance.snapshot.refresh).pipe(Effect.asVoid))
-        : undefined;
-      const snapshot = monitoredSnapshot(instance, yield* Effect.scope);
-      return { instance: { ...instance, snapshot }, firstCheck };
+      const owner = yield* Effect.scope;
+      const snapshot = monitoredSnapshot(instance, owner);
+      // Share the worker, not the caller's lifetime. A list request can return before it finishes.
+      const firstCheck = yield* Effect.cached(Effect.gen(function* () {
+        if (!instance.enabled || (snapshot.isAwaitingFirstCheck && !(yield* snapshot.isAwaitingFirstCheck))) return;
+        return yield* Effect.forkIn(snapshot.ensureFirstCheck ?? snapshot.refresh, owner);
+      }));
+      return { instance: { ...instance, snapshot, firstCheck } };
   });
 }
 
@@ -126,7 +129,6 @@ type ResolvedModel = {
 
 function registryView({ providerDrivers, cwd: defaultCwd, preferredDefaultDrivers = [], defaultModelSelection, settings }: Options, entries: readonly Effect.Success<ReturnType<typeof createEntry>>[]) {
     const instances = entries.map(entry => entry.instance);
-    const firstChecks = new Map(entries.map(entry => [entry.instance.instanceId, entry.firstCheck]));
     const findEnabled = (id: ProviderInstanceId) => instances.find(i => i.enabled && i.instanceId === id);
     const unavailable = (reason: ProviderExecutionReason) =>
       new RuntimeError("Runtime:ModelUnavailable", undefined, { reason });
@@ -156,16 +158,19 @@ function registryView({ providerDrivers, cwd: defaultCwd, preferredDefaultDriver
           compactionObservation: capabilities.compactionObservation ?? "unknown",
         }),
       );
-    const snapshotWithCapabilities = (instance: ProviderInstance) =>
-      instance.enabled ? instance.snapshot.getSnapshot.pipe(Effect.flatMap(snapshot => withCapabilities(instance, snapshot))) : instance.snapshot.getSnapshot;
-    const firstCheck = (instance: ProviderInstance) => Effect.gen(function* () {
-      const check = firstChecks.get(instance.instanceId);
+    const snapshotWithCapabilities = (instance: RegisteredInstance) =>
+      instance.enabled ? instance.firstCheck.pipe(
+        Effect.andThen(instance.snapshot.getSnapshot),
+        Effect.flatMap(snapshot => withCapabilities(instance, snapshot)),
+      ) : instance.snapshot.getSnapshot;
+    const firstCheck = (instance: RegisteredInstance) => Effect.gen(function* () {
+      const check = yield* instance.firstCheck;
       if (check) yield* Fiber.join(check);
     }).pipe(Effect.timeoutOrElse({
       duration: instanceProbeTimeoutMs(), orElse: () => Effect.fail(unavailable("probe_timeout")),
     }));
-    const initialSnapshot = (instance: ProviderInstance) => firstCheck(instance).pipe(Effect.andThen(instance.snapshot.getSnapshot));
-    const historySelection = (instance: ProviderInstance) => Effect.gen(function* () {
+    const initialSnapshot = (instance: RegisteredInstance) => firstCheck(instance).pipe(Effect.andThen(instance.snapshot.getSnapshot));
+    const historySelection = (instance: RegisteredInstance) => Effect.gen(function* () {
       const snapshot = yield* initialSnapshot(instance);
       const global = settings ? settings().defaultModelSelection : defaultModelSelection;
       const configured = global?.instanceId === instance.instanceId ? global : null;

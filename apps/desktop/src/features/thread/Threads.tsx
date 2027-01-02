@@ -48,7 +48,8 @@ import { LiveRunInspection } from "./live-run-inspection";
 import { ConnectedComposer, type ConnectedComposerExecution } from "./composer";
 import { facts } from "./run-evidence";
 import { checkTurnRetry, settleTurnRetry } from "./use-turn-retry";
-import { checkSubmission, editDraft, useDraftStore, settleReviewedCommand, type CrewMixSelection } from "./draft-store";
+import { getView } from "./thread-store";
+import { checkSubmission, editDraft, useDraftStore, commitAcceptedSend, type CrewMixSelection } from "./draft-store";
 import { toQueueTrayItems } from "./composer-options";
 import { isAccessDenied } from "@/api/member-access";
 import { ThreadFailureMessage } from "./thread-failure-message";
@@ -266,8 +267,6 @@ const ConversationBody = memo(function ConversationBody({ tasks, managesDecision
 
   if (missing) return <div className="p-4"><Banner role="alert" tone="amber">{tErr("codeThreadNotFound")}</Banner></div>;
   const checkTarget = props.model.active && !denied && id && snapshot?.thread.id === id ? lifecycleTarget : null;
-  const waiting = draft.acceptedInput && !snapshot?.inputs?.some(item => item.id === draft.acceptedInput?.id) &&
-    !snapshot?.runs.some(run => run.inputId === draft.acceptedInput?.id) ? draft.acceptedInput : undefined;
   const head = queued[0];
   const failedHead = !edit && !thread?.archivedAt && (!thread?.readOnly || thread.canFollowUp) && thread?.queueState === "paused" && thread.queuePauseReason === "preflight_failed" &&
     head?.sourceKind === "user" && !head.targetRunId && head.lastPreflightError && head.lastPreflightError.code !== "Runtime:OutcomeUnknown" ? head : undefined;
@@ -323,12 +322,15 @@ const ConversationBody = memo(function ConversationBody({ tasks, managesDecision
       const fact = facts(page, "input").find(row => row.id === command.input_id);
       if (!input || !fact || fact.status !== input.status || fact.delivery_mode !== input.deliveryMode) return unresolved;
       if (retry && (input.sourceKind !== "user" || input.retryOfInputId !== retry[0])) return unresolved;
+      const owner = snapshot.runs.find(run => run.inputId === input.id);
       const queued = input.status === "queued" && fact.delivery === "queued" && !input.targetRunId;
       const delivered = input.status === "dispatched" && fact.delivery === "delivered";
       if (!queued && !delivered) return retry ? unresolved : undefined;
       return {
-        message: t(queued ? "inputReviewQueued" : "inputReviewReceived"),
-        onReturn: () => retry ? settleTurnRetry(id, retry[0], target.id) : settleReviewedCommand(id, target.id),
+        message: t(queued && !owner ? "inputReviewQueued" : "inputReviewReceived"),
+        onReturn: () => retry ? settleTurnRetry(id, retry[0], target.id) : commitAcceptedSend(id, {
+          commandId: target.id, inputId: input.id, runId: owner?.id ?? null, snapshot: getView(id)?.snapshot ?? snapshot,
+        }),
       };
     }} requests={activeRequests} threadId={id ?? localDraft?.reservedThreadId}
       revision={JSON.stringify([snapshot?.throughSeq, live?.phase, activeRequests.length, !!error])}>
@@ -381,7 +383,7 @@ const ConversationBody = memo(function ConversationBody({ tasks, managesDecision
           check={async () => {
             const owner = localDraft?.reservedThreadId ?? id;
             if (!owner) return false;
-            const accepted = await checkSubmission(owner, recoveryId, localDraft?.id, props.actions.onPromoted);
+            const accepted = await checkSubmission(owner, recoveryId, localDraft?.id, props.actions.onPromoted, threadId => getView(threadId)?.snapshot);
             if (accepted && id) refresh(true);
             return accepted;
           }}
@@ -481,12 +483,6 @@ const ConversationBody = memo(function ConversationBody({ tasks, managesDecision
         }
         composerLead={
           <>
-            {waiting && (
-              <div className="mb-2 max-h-[30vh] overflow-auto" data-admission-state="saved_waiting">
-                <AdmissionBubble prompt={waiting.prompt} attachments={waiting.attachments} attachmentNames={waiting.attachmentNames} />
-                <output className="block text-right text-meta text-secondary">{t("laStateSavedWaiting")}</output>
-              </div>
-            )}
             <DecisionDock />
             {!managesDecisions && (activeRequests.length > 0 || !!snapshot?.requestReviews?.length) && (
               <RuntimeRequestDock pendingApproval={activeRequests.some(request => request.kind === "approval")}>

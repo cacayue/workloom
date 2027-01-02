@@ -15,7 +15,7 @@ import { extractExecutionMentionRefs, extractPromptFragments } from "./composer-
 import type { ComposerSubmission } from "./tiptap-composer";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { DEFAULT_DRAFT_RUNTIME_MODE, DEFAULT_THREAD_TITLE, deriveThreadTitle, executionTargetKey, extractExecutionRefsFromFragments, normalizeDeliveryMode, launchRecovery, matchesLaunchReceipt, type DeliveryMode, type ExecutionMentionMarkerEntry, type PromptFragment, type ThreadSnapshotWithHistory, type AttachmentRef, type ProviderOptionSelections, type RuntimeMode, type CommandReceipt, type LaunchThreadBody, type LaunchThreadResult, type ModelSelection, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
+import { DEFAULT_DRAFT_RUNTIME_MODE, DEFAULT_THREAD_TITLE, deriveThreadTitle, executionTargetKey, extractExecutionRefsFromFragments, normalizeDeliveryMode, launchRecovery, matchesLaunchReceipt, type ExecutionMentionMarkerEntry, type PromptFragment, type ThreadSnapshotWithHistory, type AttachmentRef, type ProviderOptionSelections, type RuntimeMode, type CommandReceipt, type LaunchThreadBody, type LaunchThreadResult, type ModelSelection, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
 import { ApiClientError } from "@/api/orpc-client";
 import { withSendClick, type SendClick } from "@/api/send-measurement";
 import { presetsApi, threads, type FollowUpCommand } from "./api";
@@ -70,11 +70,11 @@ export interface ThreadInput extends SendDraft {
   pendingCommand?: FollowUpCommand;
   // Local only. Absence on pre-upgrade drafts is not an unbound thread.
   pendingBinding?: Pick<ThreadSummary, "projectId" | "worktreeId">;
-  // Older saved drafts have names only. Keep them readable until the snapshot takes over.
-  acceptedInput?: { id: string; prompt: string; attachmentNames: string[]; attachments?: readonly AttachmentRef[] };
   acceptedRun?: string;
   pendingMessage?: {
     inputId?: string;
+    awaitingInput?: boolean;
+    previousRunId?: string | null;
     runId: string;
     text: string;
     chipDoc?: JSONContent | undefined;
@@ -354,15 +354,20 @@ export function clearDeletedCrewMix(crewId: string) {
   });
 }
 
-function acceptedInput(id: string, { prompt, attachments = [] }: { prompt: string; attachments?: readonly AttachmentRef[] }) {
-  return { id, prompt, attachments, attachmentNames: attachments.map(file => file.name) };
-}
-
 function settleThreadInput(draft: ThreadInput, snapshot: ThreadSnapshotWithHistory, terminalRunId?: string): ThreadInput {
-  const accepted = draft.acceptedInput;
-  if (accepted && (snapshot.inputs?.some(item => item.id === accepted.id) || snapshot.runs.some(run => run.inputId === accepted.id))) {
-    draft = { ...draft };
-    delete draft.acceptedInput;
+  // An old receipt can predate allocation. Only the owning snapshot can
+  // replace the local bubble with a Run or a real queue row.
+  const pending = draft.pendingMessage;
+  if (pending?.awaitingInput) {
+    const owner = snapshot.runs.find(run => run.inputId === pending.inputId);
+    if (!owner) {
+      const input = snapshot.inputs?.find(item => item.id === pending.inputId);
+      if (!input || (input.status === "dispatched" && !input.targetRunId)) return draft;
+      const next = { ...draft };
+      delete next.pendingMessage;
+      return next;
+    }
+    draft = { ...draft, acceptedRun: owner.id, pendingMessage: { ...pending, awaitingInput: false, runId: owner.id } };
   }
   const message = draft.pendingMessage;
   const runId = message?.runId ?? draft.acceptedRun;
@@ -445,18 +450,6 @@ export function discardPendingRetry(threadId: string, retryInputId: string, comm
   return discarded;
 }
 
-// A receipt fact establishes acceptance, not a new send or an optimistic message.
-export function settleReviewedCommand(id: string, commandId: string) {
-  setState(state => {
-    const input = state.threadInputs[id];
-    if (input?.pendingCommand?.commandId !== commandId) return state;
-    return {
-      threadInputs: { ...state.threadInputs, [id]: clearAcceptedDraft(input) },
-      legacyFrozenCommands: pruneLegacyFrozenCommand(state.legacyFrozenCommands, "thread_pending_command", id, commandId),
-    };
-  });
-}
-
 export function settleThreadInputFromSnapshot(id: string, snapshot: ThreadSnapshotWithHistory, terminalRunId?: string) {
   setState(state => {
     const input = state.threadInputs[id];
@@ -480,7 +473,6 @@ export function settleThreadInputFromSnapshot(id: string, snapshot: ThreadSnapsh
 export function commitAcceptedSend(id: string, receipt: {
   readonly commandId: string;
   readonly inputId: string;
-  readonly deliveryMode?: DeliveryMode | undefined;
   readonly runId: string | null;
   readonly snapshot?: ThreadSnapshotWithHistory | undefined;
   readonly terminalRunId?: string | undefined;
@@ -492,20 +484,18 @@ export function commitAcceptedSend(id: string, receipt: {
     const command = input?.pendingCommand;
     if (!command || command.commandId !== receipt.commandId) return state;
     const next = clearAcceptedDraft(input);
-    if (receipt.runId === null && normalizeDeliveryMode(receipt.deliveryMode) === "auto") {
-      next.acceptedInput = acceptedInput(receipt.inputId, command);
-    }
-    if (normalizeDeliveryMode(receipt.deliveryMode) === "auto" && receipt.runId !== null) {
+    if (normalizeDeliveryMode(command.deliveryMode) === "auto") {
       next.pendingMessage = {
         inputId: receipt.inputId,
-        runId: receipt.runId,
+        runId: receipt.runId ?? command.commandId,
+        awaitingInput: !receipt.runId,
         text: command.prompt,
         chipDoc: originalDoc(input),
         ...(command.promptFragments?.length && { promptFragments: command.promptFragments }),
         attachments: command.attachments,
         ...(receipt.executionMentions?.length && { executionMentions: receipt.executionMentions }),
       };
-      next.acceptedRun = receipt.runId;
+      if (receipt.runId) next.acceptedRun = receipt.runId;
     }
     const pruned = pruneLegacyFrozenCommand(state.legacyFrozenCommands, "thread_pending_command", id, receipt.commandId);
     return {
@@ -638,18 +628,17 @@ async function completePromotion(id: string, pending: LaunchThreadBody, receipt:
       ...input,
       ...(presetBaseline !== undefined && { presetBaseline }),
       ...(selection && { selection }),
-      ...(!receipt.runId && { acceptedInput: acceptedInput(receipt.inputId, pending) }),
-      ...(receipt.runId && {
-        pendingMessage: {
-          inputId: receipt.inputId,
-          runId: receipt.runId,
-          chipDoc: originalDoc(current),
-          ...(pending.promptFragments?.length && { promptFragments: pending.promptFragments }),
-          attachments: [...(pending.attachments ?? [])],
-          text: pending.prompt,
-          ...(optimisticMentions?.length && { executionMentions: optimisticMentions }),
-        },
-      }),
+      ...(receipt.runId && { acceptedRun: receipt.runId }),
+      pendingMessage: {
+        inputId: receipt.inputId,
+        runId: receipt.runId ?? pending.commandId,
+        awaitingInput: !receipt.runId,
+        chipDoc: originalDoc(current),
+        ...(pending.promptFragments?.length && { promptFragments: pending.promptFragments }),
+        attachments: [...(pending.attachments ?? [])],
+        text: pending.prompt,
+        ...(optimisticMentions?.length && { executionMentions: optimisticMentions }),
+      },
     };
     return { drafts: removeDraft(drafts, id),
       legacyFrozenCommands: pruneLegacyFrozenCommand(getState().legacyFrozenCommands, "draft_pending", id, pending.commandId),
@@ -758,7 +747,7 @@ export function toggleFollowUp() {
 }
 
 // Join the local command to its authorized input. A reserved thread ID alone is not a receipt.
-export async function checkSubmission(threadId: string, commandId: string, draftId: string | undefined, onPromoted: OnPromoted) {
+export async function checkSubmission(threadId: string, commandId: string, draftId: string | undefined, onPromoted: OnPromoted, readSnapshot: ReadSnapshot) {
   const signal = AbortSignal.timeout(10000);
   const page = await threads.runDetails({ by: "command", id: commandId, limit: 500 }, signal);
   if (page === "unavailable" || page.entries.some(row => row.key.startsWith("rejection:"))) return false;
@@ -767,10 +756,11 @@ export async function checkSubmission(threadId: string, commandId: string, draft
   const snapshot = await threads.snapshot(threadId, signal, false, null);
   const input = snapshot.inputs?.find(item => item.id === receipt.fact.input_id && item.threadId === threadId);
   if (!input || snapshot.thread.id !== threadId) return false;
+  const runId = snapshot.runs.find(run => run.inputId === input.id)?.id ?? null;
   if (draftId) {
     const pending = getState().drafts[draftId]?.pending;
     if (pending?.commandId !== commandId || pending.threadId !== threadId) return false;
-    await completePromotion(draftId, pending, { threadId, inputId: input.id, runId: null }, snapshot.thread, onPromoted, () => snapshot);
-  } else settleReviewedCommand(threadId, commandId);
+    await completePromotion(draftId, pending, { threadId, inputId: input.id, runId }, snapshot.thread, onPromoted, readSnapshot);
+  } else commitAcceptedSend(threadId, { commandId, inputId: input.id, runId, snapshot: readSnapshot(threadId) });
   return true;
 }

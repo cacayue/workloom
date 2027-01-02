@@ -69,9 +69,9 @@ function prepareAttempt(
       code: "Runtime:DispatchFailed", message: "实例能力或授权已变化，本次请求未发送。",
       params: { reasonCode: "Runtime:ModelUnavailable", reason: "instance_changed" },
     });
-    const resolveAuthority = (refresh: boolean) => resolveModel ? Effect.tryPromise({
+    const resolveAuthority = resolveModel ? Effect.tryPromise({
       try: async () => {
-        const resolved = await resolveModel(input.selection, input.policy.interactionMode, refresh, { adapter });
+        const resolved = await resolveModel(input.selection, input.policy.interactionMode, false, { adapter });
         resolveExecutionPolicy({
           requestedMode: input.policy.runtimeMode,
           requestedInteraction: input.policy.interactionMode,
@@ -93,9 +93,9 @@ function prepareAttempt(
       return state.options.resolveAdapter(input.selection.instanceId).pipe(Effect.flatMap(current => current === adapter
         ? Effect.void : Effect.fail(authorityChanged())));
     })) : Effect.succeed(undefined);
-    const authority = yield* measureRun(measurement, "model_refresh", links, resolveAuthority(true)).pipe(Effect.tapError(failPreparation));
+    const authority = yield* resolveAuthority.pipe(Effect.tapError(failPreparation));
     const revalidate = authority ? Effect.suspend(() => authority.isCurrent() ? Effect.succeed(authority)
-      : Effect.fail(authorityChanged())) : resolveAuthority(false);
+      : Effect.fail(authorityChanged())) : resolveAuthority;
     const capabilities = authority?.capabilities ?? (yield* adapter.getCapabilities().pipe(
       Effect.mapError(error => mapSessionError(error, "Runtime:DispatchFailed")), Effect.tapError(failPreparation),
     ));

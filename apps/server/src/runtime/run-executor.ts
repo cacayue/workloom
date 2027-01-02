@@ -43,7 +43,7 @@ export interface RunExecutorOptions {
   readonly onPendingRequestsChanged?: (threadId: ThreadId) => void;
   readonly resolveDriverDisplayName?: (driverKind: ProviderDriverKind) => string;
   readonly isHostClosing?: () => boolean;
-  readonly onSettled?: (threadId: ThreadId, exitConfirmed?: boolean) => void;
+  readonly onSettled?: (threadId: ThreadId, exitConfirmed: boolean, keepWarm?: boolean) => void;
   readonly onSessionClosed?: (threadId: ThreadId) => void;
   readonly liveHub?: LiveStreamHub;
   readonly resolveModel?: (typeof ProviderRegistry.Service)["resolveModel"];
