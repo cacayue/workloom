@@ -5,8 +5,8 @@ import { Button } from "./button";
 import { WorkspaceMaterial } from "./material-portal";
 
 const scenes = {
-  Archive: ["暂时无法归档「Alpha」", "还有后台任务未确认停止。请先查看任务状态，再尝试归档。", "查看后台任务",
-    "Can’t archive “Alpha”", "Background tasks may still be running. Check their status first.", "View tasks"],
+  Archive: ["暂时无法归档「Alpha」", "本轮对话仍在运行。请等待结束或停止后再归档。", "",
+    "Can’t archive “Alpha”", "Wait for the current turn to finish or stop it before archiving.", ""],
   Unconfirmed: ["未能确认「Alpha」是否已归档", "未收到有效的归档结果。请刷新对话列表，查看归档状态。", "刷新列表",
     "Couldn’t verify whether “Alpha” was archived", "No valid response was received. Refresh the list to check the conversation status.", "Refresh list"],
   Info: ["配置将在下次启动时生效", "当前会话将继续使用原来的配置。", "", "Changes take effect on restart", "This session keeps its current settings.", ""],
@@ -41,7 +41,7 @@ function Example({ scene, en, long, failed }: { scene: Scene; en: boolean; long?
       <output>{state === "done" && (en ? "Preview complete" : "演示完成")}</output>
     </div>
     {scene === "Archive" || scene === "Unconfirmed" || scene === "Info" || scene === "Settings"
-      ? <MessageDialog {...common} onClose={close} closeLabel={!label ? (en ? "OK" : "知道了") : scene === "Archive" ? cancel : (en ? "Close" : "关闭")}
+      ? <MessageDialog {...common} onClose={close} closeLabel={!label ? (en ? "OK" : "知道了") : (en ? "Close" : "关闭")}
         {...(label && { primaryAction: { label: action, onClick: run } })}
         {...((scene === "Settings" || scene === "Unconfirmed") && { details: "Client:NetworkError" })} />
       : <ConfirmDialog {...common} intent={scene === "Discard" ? "normal" : "danger"}

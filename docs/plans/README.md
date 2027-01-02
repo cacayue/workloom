@@ -4,6 +4,7 @@
 
 ## 当前计划
 - [本机 HTML 交给默认浏览器](2027-01-02-local-html-browser/PLAN.md) · [工作项](../work/local-html-browser.md)
+- [收尾与归档时确认关闭后台服务](2027-01-02-thread-close-jobs/PLAN.md) · [规划工作项](../work/thread-close-jobs-plan.md)
 - [输入框与对话流图片展示统一方案](2027-01-02-image-preview/PLAN.md) · [规划工作项](../work/image-preview-plan.md)
 - [添加项目与输入候选 · V1](2027-01-01-palette/PLAN.md) · [设计工作项](../work/palette-design.md)
 - [子代理会话读取链路精简 · V2](2027-01-01-member-reading/PLAN.md) · [独立验收](2027-01-01-member-reading/PLAN.md#独立验收) · [规划工作项](../work/member-reading-plan.md)

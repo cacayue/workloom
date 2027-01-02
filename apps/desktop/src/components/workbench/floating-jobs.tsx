@@ -1,7 +1,6 @@
 import { OutcomeDialog } from "@/features/thread/pending-outcome";
 import { JobUnconfirmed, pendingJobIds, pendingJobAction } from "@/features/thread/job-restart";
 import { isSendRejected } from "@/features/thread/thread-failure";
-import { RevealJobs } from "@/features/thread/run-jobs";
 import { ConfirmDialog } from "@/components/ui/action-dialogs";
 import { resolveDelegationDisplayState } from "@/lib/delegation-format";
 import { representativeTaskForMember } from "@/features/thread/member-projection";
@@ -12,9 +11,10 @@ import { Popover } from "@base-ui/react/popover";
 import { Dialog } from "@/components/ui/dialog";
 import { MaterialPortal } from "@/components/ui/material-portal";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
+import { useJobStatusLabels } from "./job-status-labels";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, Users, CircleAlert, CircleCheck, FileClock, LoaderCircle, Terminal, X } from "lucide-react";
-import { type ComponentProps, type ReactNode, useContext, useLayoutEffect, useRef, useState } from "react";
+import { type ComponentProps, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import type { JobView, BackgroundJob as Job } from "@workloom/contracts";
 import { Button } from "@/components/ui/button";
 import { SelectedCrewCard } from "./selected-crew-card";
@@ -43,7 +43,7 @@ export function FloatingJobs(props: Props) {
 
 function ThreadJobs({ controlsEnabled = true, selectedCrew, board, members = [], threadId, jobs, refresh, execute, snapshots, snapshot, live, deleted, taskProgress, renderConversation, ...workbench }: Props) {
   const { t } = useTranslation("workbench");
-  const labels = { completed: t("jobsCompleted"), ready: t("jobsReady"), running: t("jobsRunning"), failed: t("jobsFailed"), stopped: t("jobsStopped"), unknown: t("jobsUnknown"), starting: t("jobsStarting") };
+  const labels = useJobStatusLabels();
   const [page, setPage] = useState<"log" | "live" | "snapshot" | null>(null);
   const [id, select] = useState("");
   const [confirmation, confirm] = useState<"stop" | "restart" | null>(null);
@@ -156,15 +156,6 @@ function ThreadJobs({ controlsEnabled = true, selectedCrew, board, members = [],
   const waiting = people.filter(item => item.pending).length;
   const jobIssueCount = jobs === "error" ? 1 : issues.length;
   const [folded, fold] = useState<readonly string[]>([]);
-  const reveal = useContext(RevealJobs);
-  const [handled, setHandled] = useState<typeof reveal>(null);
-  if (reveal?.threadId === threadId && handled !== reveal) {
-    setHandled(reveal);
-    setOverviewHidden(false, true);
-    setOpen(!wide);
-    setAll(true);
-    fold(folded.filter(title => title !== t("jobsTitle")));
-  }
   const crew = selectedCrew?.value.selectedPresetIds.length ? selectedCrew : undefined;
   const hasContent = !!(hasCurrentPlan || all || crew || rows.length || typeof jobs === "string" || note || people.length || (board && typeof board.view === "string"));
   const persistent = pinned && hasContent;

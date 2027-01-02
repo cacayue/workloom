@@ -1,6 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { RevealJobs } from "@/features/thread/run-jobs";
-import { useContext, type ComponentProps } from "react";
+import type { ComponentProps } from "react";
 import { threads } from "@/features/thread/api";
 import { requestJobControl } from "@/features/thread/job-restart";
 import { RunJobs } from "@/features/thread/run-jobs";
@@ -14,7 +13,6 @@ export function ThreadBackgroundJobs({ threadId, enabled, running, taskProgress,
     running: boolean;
     taskProgress?: ComponentProps<typeof FloatingJobs>["taskProgress"];
   }) {
-  const reveal = useContext(RevealJobs);
   const client = useQueryClient();
   const queryKey = ["background-jobs", threadId];
   const query = useQuery({
@@ -25,7 +23,7 @@ export function ThreadBackgroundJobs({ threadId, enabled, running, taskProgress,
   });
   const data = enabled && !query.isError ? query.data : undefined;
   return <FloatingJobs {...shell} threadId={threadId} controlsEnabled={enabled} taskProgress={taskProgress}
-    jobs={data?.jobs ?? (enabled && query.isError ? "error" : enabled && query.isPending && reveal?.threadId === threadId ? "loading" : [])}
+    jobs={data?.jobs ?? (enabled && query.isError ? "error" : [])}
     snapshots={data?.snapshots ?? []}
     refresh={() => void query.refetch()}
     execute={async (owner, id, action) => {

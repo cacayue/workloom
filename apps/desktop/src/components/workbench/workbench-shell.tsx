@@ -1,4 +1,3 @@
-import { RevealJobs } from "@/features/thread/run-jobs";
 import { WorkspaceMaterial } from "@/components/ui/material-portal";
 import { prepareReadingFonts } from "@/features/thread/reading-fonts";
 import { ConversationReadFeedback } from "@/features/thread/conversation-read-feedback";
@@ -267,7 +266,7 @@ export function WorkbenchShell() {
   }, [activeThreadId, completedAt]);
 
   const activeDraft = activeParsed?.kind === "draft" ? drafts[activeParsed.value] : undefined;
-  const { travel, cancelHistoryFocus, dismissDrawer, selectFromSidebar, jobsRequest } = useSidebarNavigation({
+  const { travel, cancelHistoryFocus, dismissDrawer, selectFromSidebar } = useSidebarNavigation({
     tabs, latestTabs, contexts: index.contexts, admission, activeDraft, drawerOpen, surfaceModal, setSidebarOpen,
   });
   const toggleSidebar = useCallback(() => {
@@ -387,9 +386,9 @@ export function WorkbenchShell() {
     if (draft && discardDraft(id)) leaveConversation(`draft:${id}`, draft.binding);
   }
 
-  async function finishThread(id: string, action: "settle" | "archive") {
+  async function finishThread(id: string, action: "settle" | "archive", confirmedSeq?: number) {
     const order = ++finishOrder.current.issued;
-    const updated = await index[action](id);
+    const updated = await index[action](id, confirmedSeq);
     if (updated) {
       useUiStore.getState().unpinThread(id);
       leaveConversation(`thread:${id}`, updated);
@@ -410,7 +409,7 @@ export function WorkbenchShell() {
   const running = index.rows.some(row => row.activeRun?.status === "running" || (row.activeDelegationCount ?? 0) > 0);
   const [sidebarTarget, setSidebarTarget] = useState<HTMLDivElement | null>(null);
   return (
-    <WorkspaceMaterial value><RevealJobs value={jobsRequest}>
+    <WorkspaceMaterial value>
     <div data-workspace-material="" onClickCapture={event => {
       const targetEl = event.target instanceof Element ? event.target : null;
       if (!drawerOpen && !targetEl?.closest('[data-draft-return="history"]')) cancelHistoryFocus();
@@ -422,7 +421,7 @@ export function WorkbenchShell() {
       if (link) source.current = link;
     }} className="workspace-ambient paper-scale group/workbench relative flex h-dvh w-full overflow-hidden bg-canvas text-primary">
       <ThreadLifecycleFeedback index={index} active={activeThreadId} header={lifecycleTarget} sidebar={sidebarTarget}
-        jobs={id => selectFromSidebar(`thread:${id}`, true)} />
+        onFinish={finishThread} />
       <ComposerSkipLink blocked={drawerOpen || surfaceModal} />
       <div className="flex" inert={drawerOpen || surfaceModal}><IconRail openUsage={openUsage} running={running} returnToConversation={returnToConversation} /></div>
       {drawerOpen && (
@@ -508,6 +507,6 @@ export function WorkbenchShell() {
         </MarkdownLinks.Provider>
       </ReviewOutlet.Provider>
     </div>
-    </RevealJobs></WorkspaceMaterial>
+    </WorkspaceMaterial>
   );
 }

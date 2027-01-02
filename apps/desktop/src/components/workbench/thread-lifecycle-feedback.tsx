@@ -9,16 +9,15 @@ import { dismissFork, requestFork, useForks } from "@/features/thread/fork-comma
 import { useThreadView } from "@/features/thread/thread-store";
 import { useRewindNotice } from "@/features/thread/rewind-notice";
 import type { useThreadIndex } from "@/features/thread/thread-index";
-import { ArchiveFailureDialog } from "./archive-failure-dialog";
+import { LifecycleFailureDialog } from "./lifecycle-failure-dialog";
 
 type Index = ReturnType<typeof useThreadIndex>;
 
-export function ThreadLifecycleFeedback({ index, active, header, sidebar, jobs }: {
+export function ThreadLifecycleFeedback({ index, active, header, sidebar, onFinish }: {
   index: Index; active: string | undefined; header: HTMLElement | null; sidebar: HTMLElement | null;
-  jobs: (id: string) => void;
+  onFinish: (id: string, action: "archive" | "settle", seq: number) => Promise<unknown>;
 }) {
   const { t } = useTranslation("workbench");
-  const { t: error } = useTranslation("errors");
   const forks = useForks();
   const view = useThreadView(active);
   const notice = useRewindNotice(active);
@@ -38,11 +37,8 @@ export function ThreadLifecycleFeedback({ index, active, header, sidebar, jobs }
     !local.some(other => other.targetId === item.targetId)).map(item => ({ ...item, sourceId: snapshot.thread.id, attempted: false, sending: false })) : [];
   const unknown = [...local, ...remote ?? []].filter(item => !item.failed && !item.sending);
   return <>
-    {failure && (failure.action === "archive" && !failure.beforeWrite ?
-      <ArchiveFailureDialog title={title} error={failure.error} onClose={close}
-        onJobs={() => { close(); jobs(failure.threadId); }} onRefresh={() => { close(); index.refreshList(); }} /> :
-      <MessageDialog open title={error(failure.action)} description={t(failure.beforeWrite ? "threadNotSent" : "threadRejected", { title })}
-        onClose={close} closeLabel={t("outcomeClose")} />)}
+    {failure && <LifecycleFailureDialog title={title} failure={failure} onClose={close}
+      onFinish={onFinish} onRefresh={() => { close(); index.refreshList(); }} />}
     {index.pendingTitles.map(({ thread, target }) => {
       const slot = location(thread.id);
       if (!slot) return null;

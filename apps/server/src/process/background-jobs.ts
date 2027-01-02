@@ -200,6 +200,15 @@ export class BackgroundJobs {
   }
 
   async control(threadId: string, input: JobControl, recheck: (cwd: string) => Promise<void>) {
+    if (input.action === "stopForFinish") {
+      const confirmed = new Set(input.ids);
+      const current = [...this.entries.values()].filter(job => job.view.threadId === threadId && live(job));
+      // Check the whole set before signalling any unit. Never follow a replacement.
+      if (current.some(job => !confirmed.has(job.view.id))) throw busy();
+      const results = await Promise.allSettled(current.map(job => this.stop(job)));
+      if (results.some(result => result.status === "rejected")) throw busy();
+      return;
+    }
     const job = this.entries.get(input.id);
     if (!job || job.view.threadId !== threadId) throw new RuntimeError("Run:NotFound");
 
