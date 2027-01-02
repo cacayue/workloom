@@ -22,6 +22,7 @@ function Candidate({ unknown = false, noTargets = false, bindingFailed = false }
   const [draft, setDraft] = useState("继续补充导出说明，先检查相关文件。");
   const [target, setTarget] = useState<RecoveryTarget>();
   const [error, setError] = useState<string>();
+  const [open, setOpen] = useState(false);
   const [receipt, setReceipt] = useState(false);
   const [insightsOpen, setInsightsOpen] = useState(() => matchMedia("(min-width: 1024px)").matches);
   const data = useMemo(() => insightFixtures("overview", "export-main"), []);
@@ -46,13 +47,16 @@ function Candidate({ unknown = false, noTargets = false, bindingFailed = false }
         </section>
         <section aria-label="草稿" className="mx-auto w-full max-w-[792px] space-y-2 px-4 pb-4">
           {target ? <output className="block text-meta text-secondary">已切换至 {target.project}；原目录的文件引用需要复查。</output>
-            : <WorkspaceRecovery targets={noTargets ? [] : targets} pending={false} error={error}
+            : <Button size="xs" variant="outline" onClick={() => unknown ? setReceipt(true) : setOpen(true)}>
+              {unknown ? "核对回执" : "选择工作区"}
+            </Button>}
+          <WorkspaceRecovery open={open} onOpenChange={setOpen} targets={noTargets ? [] : targets} pending={false} error={error}
               onConfirm={async next => {
                 if (bindingFailed) { setError("目标工作区已不可用，草稿已保留。"); return false; }
                 setTarget(next);
                 requestAnimationFrame(() => composer.current?.focus());
                 return true;
-              }} onReceipt={unknown ? () => setReceipt(true) : undefined} />}
+              }} />
           <TiptapComposer editorRef={composer} value={draft} onChange={setDraft} fileState={{ status: "unbound" }}
             primaryAction={<Button variant="ink" disabled>发送</Button>} />
         </section>

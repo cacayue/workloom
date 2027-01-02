@@ -5,7 +5,7 @@ import { ProjectDirectoryAction } from "@/features/thread/project-directory-acti
 import { Input } from "@base-ui/react/input";
 import { Popover } from "@base-ui/react/popover";
 import type { Project, WorktreeSlotView } from "@workloom/contracts";
-import { AlertTriangle, Check, ChevronDown, FolderGit, FolderGit2, GitBranch, Plus, RefreshCw } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, Folder, FolderGit, FolderGit2, GitBranch, Plus, RefreshCw } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StatusDot } from "@/components/ui/badge";
@@ -73,7 +73,10 @@ export function ComposerBranchControl({
 }: ComposerBranchControlProps) {
   const { t } = useTranslation("workbench");
   const [open, setOpen] = useState(false);
-  const adoption = useGitAdoption(project, open && !!rootUnavailable && !selectedSlotId);
+  const recoverRoot = !!rootUnavailable && !selectedSlotId;
+  const adoption = useGitAdoption(project, recoverRoot);
+  const waiting = adoption?.pending === true;
+  const recoveryOnly = recoverRoot && (!projectGit.isGit || waiting);
   const [query, setQuery] = useState("");
   const [choosingIsolation, setChoosingIsolation] = useState(false);
   const showingBases = isolateInWorktree || (canIsolate && choosingIsolation);
@@ -81,16 +84,16 @@ export function ComposerBranchControl({
 
   const chosenSlot = slots.find(slot => slot.id === selectedSlotId);
   const baseBranch = isolateBaseBranch ?? projectGit.branch ?? branches[0]?.name ?? "main";
-  const currentBranch = chosenSlot ? slotLabel(chosenSlot, t) : (projectGit.branch ?? t("mainDirectory"));
-  const triggerPath = chosenSlot?.checkoutPath ?? project.workspaceRoot;
+  const currentBranch = chosenSlot ? slotLabel(chosenSlot, t) : selectedSlotId ?? projectGit.branch ?? t("mainDirectory");
+  const triggerPath = selectedSlotId ? chosenSlot?.checkoutPath ?? selectedSlotId : project.workspaceRoot;
 
-  if (locked) {
+  if (locked && !waiting) {
     return (
       <span
         title={triggerPath}
         className="inline-flex h-6 max-w-[240px] min-w-0 items-center gap-1.5 px-1.5 text-[12px] text-secondary"
       >
-        {chosenSlot ? (
+        {selectedSlotId ? (
           <FolderGit className="size-3.5 shrink-0" aria-hidden="true" />
         ) : (
           <GitBranch className="size-3.5 shrink-0" aria-hidden="true" />
@@ -102,13 +105,13 @@ export function ComposerBranchControl({
     );
   }
 
-  const triggerText = isolateInWorktree
+  const triggerText = recoveryOnly ? t("mainDirectory") : isolateInWorktree
     ? t("workspaceIsolatedTrigger", { branch: baseBranch })
     : currentBranch;
 
   return (
     <Popover.Root
-      open={open && !disabled}
+      open={open && (!disabled || waiting)}
       onOpenChange={next => {
         if (next) setQuery("");
         else setChoosingIsolation(false);
@@ -117,14 +120,16 @@ export function ComposerBranchControl({
       }}
     >
       <Popover.Trigger
-        disabled={disabled}
+        disabled={disabled && !waiting}
         title={triggerPath}
         aria-label={t("workingDirectory") + " · " + triggerText}
         render={<ComposerControl size="xs" className="max-w-[240px]" />}
       >
-        {isolateInWorktree ? (
+        {recoveryOnly ? (
+          <Folder className="shrink-0" aria-hidden="true" />
+        ) : isolateInWorktree ? (
           <FolderGit2 className="shrink-0 text-primary" aria-hidden="true" />
-        ) : chosenSlot ? (
+        ) : selectedSlotId ? (
           <FolderGit className="shrink-0" aria-hidden="true" />
         ) : (
           <GitBranch className="shrink-0" aria-hidden="true" />
@@ -132,12 +137,26 @@ export function ComposerBranchControl({
         <span data-i18n-preserve className={branchLabel}>
           {triggerText}
         </span>
-        {!isolateInWorktree && !chosenSlot && projectGit.dirty && <StatusDot tone="amber" />}
+        {!recoveryOnly && !isolateInWorktree && !selectedSlotId && projectGit.dirty && <StatusDot tone="amber" />}
         <ChevronDown className="size-3 shrink-0 opacity-70" aria-hidden="true" />
       </Popover.Trigger>
 
       <MaterialPortal as={Popover.Portal}>
         <ComposerPopupContent>{() => {
+          const recovery = recoverRoot && (
+            <div className="flex flex-wrap px-2.5 py-2">
+              {adoption ? <ProjectRecoveryNotice message={adoption} path={project.workspaceRoot} /> :
+                <ProjectDirectoryAction key={project.id + project.workspaceRoot} project={project} recovery />}
+            </div>
+          );
+          if (recoveryOnly) return (
+            <Popover.Positioner side="top" align="start" sideOffset={6} className="z-20">
+              <Popover.Popup className={popupStyle}>
+                <Popover.Title className="sr-only">{t("workingDirectory")}</Popover.Title>
+                {recovery}
+              </Popover.Popup>
+            </Popover.Positioner>
+          );
           const needle = query.trim().toLowerCase();
           const matchingSlots = slots.filter(slot => {
             if (!usableSlot(slot, project)) return false;
@@ -147,8 +166,8 @@ export function ComposerBranchControl({
           const freeBranches = branches.filter(item => !item.occupiedSlotId && (!needle || item.name.toLowerCase().includes(needle)));
           const allBaseBranches = branches.filter(item => !needle || item.name.toLowerCase().includes(needle));
           const exactExists = branches.some(item => item.name.toLowerCase() === needle);
-          const canCreate = !loading && !error && !retryOverview && !retrySlots && (!!branches.length || !!projectGit.head) && !bindOnly && !isolateInWorktree && !chosenSlot && validBranchName(query) && !exactExists && !!onCreateBranch;
-          const dirtyInMain = !canIsolate && !isolateInWorktree && !chosenSlot && !!projectGit.dirty;
+          const canCreate = !loading && !error && !retryOverview && !retrySlots && (!!branches.length || !!projectGit.head) && !bindOnly && !isolateInWorktree && !selectedSlotId && validBranchName(query) && !exactExists && !!onCreateBranch;
+          const dirtyInMain = !canIsolate && !isolateInWorktree && !selectedSlotId && !!projectGit.dirty;
           return <Popover.Positioner side="top" align="start" sideOffset={6} className="z-20">
           <Popover.Popup initialFocus={searchRef} className={popupStyle}>
             <Popover.Title className="sr-only">{t("workingDirectory")}</Popover.Title>
@@ -223,12 +242,7 @@ export function ComposerBranchControl({
               </div>
             )}
 
-            {rootUnavailable && !selectedSlotId && (
-              <div className="flex flex-wrap px-2.5 py-2">
-                {adoption ? <ProjectRecoveryNotice message={adoption} path={project.workspaceRoot} /> :
-                  <ProjectDirectoryAction key={project.id + project.workspaceRoot} project={project} recovery />}
-              </div>
-            )}
+            {recovery}
             {dirtyInMain && (
               <p className="border-b border-hairline bg-amber-soft px-2.5 py-1.5 text-[11px] text-amber">
                 {t("workspaceDirtyCheckoutHint")}
@@ -334,7 +348,7 @@ export function ComposerBranchControl({
                       <p className="px-2 py-1 text-[11px] font-medium text-muted">{t("workspaceSectionBranches")}</p>
                       <div className="space-y-0.5">
                         {freeBranches.map(item => {
-                          const active = !chosenSlot && item.name === projectGit.branch;
+                          const active = !selectedSlotId && item.name === projectGit.branch;
                           return (
                             <Button
                               key={item.name}

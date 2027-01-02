@@ -1,15 +1,12 @@
-import { MessageDialog } from "@/components/ui/action-dialogs";
-import { PersistentFeedback } from "./pending-outcome";
+import { InlineRecoveryComposer, type ComposerIssue } from "./composer-inline-recovery";
+import { useComposerRecovery, type RecoveryInput } from "./use-composer-recovery";
 import { useRefreshProviders } from "@/api/use-refresh-providers";
+import { inputPermissionLabel } from "./permission-copy";
 import { useModelPreview } from "./use-model-preview";
 import { MaterialPortal } from "@/components/ui/material-portal";
-import { ProjectRecoveryNotice } from "./project-recovery-notice";
-import { useGitAdoption } from "./use-git-adoption";
-import { ProjectDirectoryAction } from "@/features/thread/project-directory-action";
 import { useUiStore } from "@/stores/ui-store";
 import { providerCheckPending } from "@/lib/provider-check";
 import { ProviderSetup } from "@/features/thread/project-input";
-import { permissionCopy } from "./permission-copy";
 import { RememberModel, useThreadSettings } from "./thread-settings";
 import { Input } from "@base-ui/react/input";
 import { Popover } from "@base-ui/react/popover";
@@ -29,8 +26,8 @@ import {
 import { instanceHint } from "@/lib/provider-label";
 import { ProviderGlyph } from "@/components/ui/provider-glyph";
 import { MotionMenuHighlight } from "@/components/ui/motion";
-import { Check, ChevronDown, Users } from "lucide-react";
-import { useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ComponentProps, type RefObject, type ReactNode } from "react";
+import { Check, ChevronDown, TriangleAlert, Users } from "lucide-react";
+import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ComponentProps, type RefObject, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
@@ -68,14 +65,8 @@ function needsProviderSetup(providers: readonly ServerProvider[], loading: boole
     !providers.some(item => readyModels(item).length);
 }
 
-export function ModelListRecovery({ retry }: { retry: () => void }) {
-  const { t } = useTranslation("workbench");
-  return <div role="alert" className="flex items-center justify-between gap-2 bg-surface px-3 py-2 text-xs text-secondary">
-    {t("pickerLoadFailed")}<Button size="sm" variant="outline" onClick={retry}>{t("usageRetry")}</Button>
-  </div>;
-}
-
-export function ModelPicker({ previewScope, capabilities, anchor, open, setOpen, providers, selection, onChange, disabled, loading, emptyLabel, returnFocusTarget }: {
+export function ModelPicker({ recovery, previewScope, capabilities, anchor, open, setOpen, providers, selection, onChange, disabled, loading, emptyLabel, returnFocusTarget }: {
+  recovery?: { label: string; reason: string; content: ReactNode } | undefined;
   previewScope?: string | undefined;
   emptyLabel?: string | undefined;
   returnFocusTarget?: (() => ComposerFocusHandle | null) | undefined;
@@ -122,7 +113,7 @@ export function ModelPicker({ previewScope, capabilities, anchor, open, setOpen,
   const hint = selectedProvider && instanceHint(providers, selectedProvider);
   const sharedModel = selectedModel && available.some(other => other !== selectedProvider &&
     other.models.some(model => modelDisplay(model) === modelDisplay(selectedModel)));
-  const viewed = available.find(provider => provider.instanceId === providerId) ?? selectedProvider ?? available[0];
+  const viewed = available.find(provider => provider.instanceId === providerId) ?? selectedProvider ?? (selection ? undefined : available[0]);
   const descriptor = findReasoningDescriptor(selectedModel);
   const steerDisabled = selectedProvider?.supportsSteer === false;
   const effort = selection?.options?.find(option => option.id === descriptor?.id)?.value;
@@ -209,6 +200,7 @@ export function ModelPicker({ previewScope, capabilities, anchor, open, setOpen,
     }}>
       <Popover.Trigger
         ref={trigger}
+        aria-label={recovery && recovery.label + " · " + recovery.reason}
         aria-busy={!!placeholder}
         disabled={disabled}
         onPointerDown={() => {
@@ -219,7 +211,10 @@ export function ModelPicker({ previewScope, capabilities, anchor, open, setOpen,
         }}
         render={<ComposerControl size="sm" className="max-w-full gap-1.5 max-[320px]:h-auto max-[320px]:min-h-7 max-[320px]:flex-wrap max-[320px]:gap-1 max-[320px]:px-1" />}
       >
-        {!showPickerLabel && <span className="sr-only">{t("modelPicker")}</span>}
+        {recovery ? <span className="flex min-w-0 items-center gap-1 text-amber">
+          <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
+          <span data-i18n-preserve className="truncate">{recovery.label}</span>
+        </span> : <>{!showPickerLabel && <span className="sr-only">{t("modelPicker")}</span>}
         <ProviderGlyph driver={selectedProvider?.driver} className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
         <span className="truncate font-medium text-primary max-[320px]:whitespace-normal max-[320px]:[overflow-wrap:anywhere]">
           {selectedModel && selectedProvider
@@ -235,6 +230,7 @@ export function ModelPicker({ previewScope, capabilities, anchor, open, setOpen,
             {reasoningLabel ?? t("optionDefault")}
           </span>
         )}
+        </>}
         <ChevronDown className="size-3 shrink-0 text-muted" aria-hidden="true" />
       </Popover.Trigger>
       <MaterialPortal as={Popover.Portal}>
@@ -259,11 +255,11 @@ export function ModelPicker({ previewScope, capabilities, anchor, open, setOpen,
             className={cn(popupStyle, "w-[min(480px,calc(100vw-24px))]")}
           >
             <Popover.Title className="sr-only">{t("modelPicker")}</Popover.Title>
-            {retry && <div role="alert" className="flex items-center justify-between gap-2 px-3 py-2 text-xs text-danger">
+            {recovery?.content ?? (retry && <div role="alert" className="flex items-center justify-between gap-2 px-3 py-2 text-xs text-danger">
               {t(retryMessage)}<Button variant="outline" onClick={retry}>{t("usageRetry")}</Button>
-            </div>}
-            {viewed ? (
-              <div className="grid grid-cols-[100px_minmax(0,1fr)] divide-hairline max-[300px]:grid-cols-1 sm:grid-cols-[100px_minmax(0,1fr)_122px]">
+            </div>)}
+            {available.length ? (
+              <div className={viewed ? "grid grid-cols-[100px_minmax(0,1fr)] divide-hairline max-[300px]:grid-cols-1 sm:grid-cols-[100px_minmax(0,1fr)_122px]" : "border-t border-hairline"}>
                 <div className="space-y-0.5 p-1.5">
                   <p className="px-2 py-1 text-[11px] text-secondary">Provider</p>
                   {available.map(provider => {
@@ -286,6 +282,7 @@ export function ModelPicker({ previewScope, capabilities, anchor, open, setOpen,
                     </Button>;
                   })}
                 </div>
+                {viewed && <>
                 <div className="min-w-0 space-y-1.5 border-l border-hairline p-2 max-[300px]:border-t max-[300px]:border-l-0">
                   <Input ref={input} aria-label={t("searchModels")} placeholder={t("searchModels")} value={search} onValueChange={setSearch}
                     className="h-7 w-full rounded-md border border-hairline bg-canvas px-2 text-xs placeholder:text-secondary" />
@@ -342,6 +339,7 @@ export function ModelPicker({ previewScope, capabilities, anchor, open, setOpen,
                     );
                   })}
                 </div>
+                </>}
               </div>
             ) : !retry && !loading && <p className="px-3 py-2 text-[12px] text-secondary">{t("noChatProvider")}</p>}
             {changePreference && <>{steerDisabled && <p className="px-3 py-1 text-xs text-amber">{t("pickerSteer")}</p>}
@@ -386,15 +384,15 @@ export interface ConnectedComposerExecution {
   }) => ReactNode) | undefined;
 }
 
-export function ConnectedComposer({ folderFailure, editorRef, draftSession, previousMode, permissionMenu, frozenAttachments, unconfirmed, allowTargetMentions = false, execution, attachments, changeAttachments, thread, projectsRead, projectsFailed, projectsWaiting, retryProjects, projects, project, slots, slotsLoading, branchControl, onProject, onSlot, providers, providersLoading, retryProviders, retryOptions, selection, onSelection,
-  prompt, chipDoc, rejectedId, onPrompt, onNativeEdit, action, tray, contextDisabled, sending, inputLocked, onEscape, onSubmit, runControl, message, worktreeIssue, recovery, workspaceInvalid = false, keepWorkspaceRecovery = false, mode, policyState, supported, allowed, onMode, historyKey, promptHistory, olderPrompts }: {
+export function ConnectedComposer({ recovery, editorRef, draftSession, previousMode, permissionMenu, frozenAttachments, unconfirmed, allowTargetMentions = false, execution, attachments, changeAttachments, thread, projectsRead, projectsFailed, projectsWaiting, retryProjects, projects, project, slots, slotsLoading, branchControl, onProject, onSlot, providers, providersLoading, retryProviders, retryOptions, selection, onSelection,
+  prompt, chipDoc, rejectedId, onPrompt, onNativeEdit, action, tray, contextDisabled, sending, inputLocked, onEscape, onSubmit, runControl, message, workspaceInvalid = false, mode, policyState, supported, allowed, onMode, historyKey, promptHistory, olderPrompts }: {
+  recovery: RecoveryInput;
   editorRef?: TiptapComposerProps["editorRef"];
   draftSession?: TiptapComposerProps["draftSession"];
   previousMode?: RuntimeMode | undefined;
   permissionMenu?: ComposerContextStripProps["permissionMenu"];
   policyState?: ComposerContextStripProps["policyState"];
   frozenAttachments?: readonly AttachmentRef[] | undefined;
-  folderFailure?: (() => void) | undefined;
   unconfirmed?: boolean;
   allowTargetMentions?: boolean | undefined;
   execution?: ConnectedComposerExecution | undefined;
@@ -432,10 +430,7 @@ export function ConnectedComposer({ folderFailure, editorRef, draftSession, prev
   onSubmit: (invert: boolean, submission?: ComposerSubmission) => void;
   runControl: ComposerRunControl | undefined;
   message: ReactNode;
-  worktreeIssue: string;
   workspaceInvalid?: boolean;
-  keepWorkspaceRecovery?: boolean;
-  recovery?: ReactNode;
   mode: RuntimeMode;
   supported: readonly RuntimeMode[];
   allowed: readonly RuntimeMode[];
@@ -445,7 +440,6 @@ export function ConnectedComposer({ folderFailure, editorRef, draftSession, prev
   olderPrompts?: (() => Promise<readonly string[]>) | undefined;
 }) {
   const { t } = useTranslation("workbench");
-  const adoption = useGitAdoption(project, !thread?.worktreeId && !unconfirmed && !!(branchControl?.rootUnavailable || worktreeIssue));
   const editingQueue = !draftSession;
   const composerAnchor = useRef<HTMLDivElement>(null);
   const localEditor = useRef<ComposerFocusHandle>(null);
@@ -483,12 +477,11 @@ export function ConnectedComposer({ folderFailure, editorRef, draftSession, prev
       unavailableReason: reason,
     }));
   }) : undefined;
-  const issueId = useId();
   const chosen = slots.find(slot => slot.id === thread?.worktreeId);
   const [invert, setInvert] = useState(false);
   const preference = useDraftStore(state => state.followUpBehavior);
   const provider = providers.find(item => item.instanceId === selection?.instanceId);
-  const git = chosen?.git ?? branchControl?.projectGit;
+  const git = thread?.worktreeId ? chosen?.git : branchControl?.projectGit;
   const cwd = thread?.worktreeId ? chosen?.checkoutPath : thread?.projectId ? project?.workspaceRoot : "";
   const executionReady = provider && provider.auth.status !== "unauthenticated" && !policyState &&
     allowed.includes(mode) && readyModels(provider).some(model => model.slug === selection?.model);
@@ -500,9 +493,9 @@ export function ConnectedComposer({ folderFailure, editorRef, draftSession, prev
     runtimeMode: mode,
     selection: executionReady ? selection : undefined, threadId: historyKey, doc: chipDoc,
     // A repaired checkout may have the same path, branch and HEAD. Suspend the probe until it returns.
-    cwd: workspaceInvalid ? undefined : cwd,
+    cwd: workspaceInvalid || recovery.slotUnknown || recovery.reviewing ? undefined : cwd,
     workspaceInvalid,
-    checkout: [thread?.projectId, thread?.worktreeId, git?.branch, git?.head, branchControl?.isolateBaseBranch, provider?.workspaceRescannedAt],
+    checkout: [historyKey, thread?.projectId, thread?.worktreeId, recovery.reviewKey, git?.branch, git?.head, branchControl?.isolateBaseBranch, provider?.workspaceRescannedAt],
     isolated: !!branchControl?.isolateInWorktree,
   });
   const capabilities = {
@@ -512,7 +505,6 @@ export function ConnectedComposer({ folderFailure, editorRef, draftSession, prev
   const setup = needsProviderSetup(providers, providersLoading, capabilities);
   const settingsOpen = useUiStore(state => state.settingsOpen);
   const restoreEditor = useRef(false);
-  const signingIn = useRef<string | null>(null);
   function configure() {
     restoreEditor.current = true;
     useUiStore.getState().openSettings({ section: "providers", ...(provider && { providerId: provider.instanceId }) });
@@ -523,15 +515,23 @@ export function ConnectedComposer({ folderFailure, editorRef, draftSession, prev
   }, () => setup ? configure() : setModelOpen(true));
   const uncertain = !!unconfirmed;
   const loginRequired = provider?.auth.status === "unauthenticated" || target.loginRequired;
-  const isolatedFailure = !!thread?.worktreeId || !!branchControl?.isolateInWorktree;
-  const [worktreeCheck, setWorktreeCheck] = useState<"open" | "busy" | "failed">();
+  const signingIn = useRef<string | undefined>(undefined);
   const probe = useRefreshProviders();
-  function recheck() {
-    if (selection) probe.mutate({ instanceId: selection.instanceId, model: selection.model }, { onSettled: () => void target.retry() });
+  function signIn() {
+    signingIn.current = provider?.instanceId;
+    setModelOpen(false);
+    configure();
   }
+  const recheck = () => {
+    if (retryProviders) return retryProviders();
+    if (!selection) return;
+    probe.mutate({ instanceId: selection.instanceId, model: selection.model }, {
+      onSettled: () => { if (target.target.instanceId && target.target.cwd === cwd) void target.retry(); },
+    });
+  };
   const recheckSignIn = useEffectEvent(() => {
     if (signingIn.current && signingIn.current === selection?.instanceId) recheck();
-    signingIn.current = null;
+    signingIn.current = undefined;
   });
   useEffect(() => {
     if (settingsOpen || !restoreEditor.current) return;
@@ -542,9 +542,38 @@ export function ConnectedComposer({ folderFailure, editorRef, draftSession, prev
     });
     return () => cancelAnimationFrame(frame);
   }, [settingsOpen]);
-  const blockedReason = target.reasons[0] ?? (target.unknownCommand ? t("unknownCommand") : undefined);
-  const blocked = uncertain || loginRequired || upload.blocksSubmission || commands.pending ||
-    target.blocked || !!blockedReason || !!execution?.blocked;
+  const checkingReason = target.checking ? t("checkingInputs") : undefined;
+  const blockedReason = target.reasons[0] ?? (target.unknownCommand ? t("unknownCommand") : checkingReason);
+  const { issues, workspace } = useComposerRecovery(recovery, projects, project, thread, projectsRead, projectsFailed,
+    retryProjects, workspaceInvalid, target.workspaceFailure, () => void target.retry(),
+    !!branchControl?.isolateInWorktree, branchControl?.isolateBaseBranch);
+  const selectedModel = provider && readyModels(provider).find(item => item.slug === selection?.model);
+  const stale = !!selectedModel && unsupportedOptions(selection, selectedModel).length > 0;
+  const failedProbe = !recovery.reviewing && !target.hasReferences && !recovery.slotUnknown && !workspaceInvalid && selectedModel
+    ? target.readFailure : undefined;
+  const modelBlocked = !!retryProviders || !!selection && (!selectedModel || loginRequired || !!target.modelFailure || !!failedProbe || stale);
+  const modelIssue: ComposerIssue = {
+      object: "model", source: "providers", label: selection ? selection.instanceId + " · " + selection.model : t("modelPicker"),
+      checking: probe.isPending || (providersLoading && !retryProviders && !selectedModel),
+      reason: loginRequired ? t("inlineLogin") : retryProviders ? t("pickerLoadFailed") : stale ? t("pickerFix")
+        : providersLoading && !selectedModel ? t("loading") : target.modelFailure ?? failedProbe ?? t("inlineUnavailable"),
+      retry: failedProbe && !target.modelFailure && !retryProviders ? () => void target.retry() : recheck,
+      ...(loginRequired && provider && { login: signIn }),
+  };
+  if (policyState) {
+    const fromSlot = !!thread?.worktreeId && !recovery.slotsRead.isSuccess && !recovery.snapshotFailed;
+    issues.push({
+      object: "permission", source: fromSlot ? !projectsRead || !project ? "projects" : "slots" : "policy",
+      label: t(inputPermissionLabel(mode, true)), checking: policyState === "pending",
+      reason: t(recovery.reviewFailed ? "inlineReviewFailed" : recovery.reviewing ? "inlineReviewing"
+        : policyState === "pending" ? "policyTitle" : "inlinePolicy"),
+      retry: fromSlot ? () => void recovery.slotsRead.refetch() : recovery.retryPolicy,
+    });
+  }
+  const permissionReason = permissionMenu?.reselectionRequired ? t("policyLegacyBlocked")
+    : selectedModel && !allowed.includes(mode) ? t("policyModeUnsupportedDraft", { mode: t(inputPermissionLabel(mode, true)) }) : undefined;
+  const referenceReason = target.referenceFailure ?? (target.hasReferences ? target.readFailure ?? checkingReason : undefined);
+  const blocked = target.blocked || modelBlocked || issues.length > 0 || !!permissionReason || uncertain || loginRequired || upload.blocksSubmission || commands.pending || !!blockedReason || !!execution?.blocked;
   const [inputChanged, setInputChanged] = useState(false);
   function submit(inverted: boolean, submission?: ComposerSubmission) {
     if (submission && !target.coversSubmission(submission.prompt, submission.chipDoc)) {
@@ -581,15 +610,6 @@ export function ConnectedComposer({ folderFailure, editorRef, draftSession, prev
     };
   }, []);
 
-  const recoveryShown = !!recovery && (workspaceInvalid || keepWorkspaceRecovery || target.workspaceFailed);
-  const sameWorkspaceFailure = (workspaceInvalid && !target.failed) || target.workspaceFailed;
-  const visibleReadFailure = (target.failed || target.paused) && !(sameWorkspaceFailure && (recoveryShown || workspaceInvalid || unconfirmed));
-  const bannerReasons = loginRequired || folderFailure || uncertain ? [...target.referenceReasons, ...target.allFileReasons]
-    : sameWorkspaceFailure && (recoveryShown || workspaceInvalid || unconfirmed)
-    ? target.referenceReasons
-    : target.fileStatus === "ready" && !visibleReadFailure && !sameWorkspaceFailure
-      ? [...target.workspaceReasons, ...target.readFailureReasons, ...target.uncoveredFileReasons, ...target.skillReasons, ...target.referenceReasons]
-      : target.reasons;
   const referenceScopeKey = JSON.stringify([project?.id ?? "", thread?.worktreeId ?? null, cwd ?? "", historyKey ?? ""]);
   const primary = action(invert, undefined, blocked);
   const keepPrimary = primary.mode === "stop" || primary.mode === "stop_cooldown" || (primary.mode === "queued");
@@ -598,54 +618,16 @@ export function ConnectedComposer({ folderFailure, editorRef, draftSession, prev
   return (
     <div ref={composerAnchor} {...upload.drag} onMouseDownCapture={guardRunClick} onClickCapture={guardRunClick} className="mx-auto w-full max-w-[760px]">
       {upload.picker}
-      {!uncertain && loginRequired && provider && <div className="mb-2 space-y-2">
-        <PersistentFeedback key={provider.instanceId} title={t("loginNeeded", { name: provider.displayName ?? provider.instanceId })}
-          retry={recheck} retryLabel={t("checkAgain")} disabled={target.retrying || probe.isPending} />
-        <Button variant="outline" onClick={() => { signingIn.current = provider.instanceId; configure(); }}>{t("loginAction")}</Button>
-      </div>}
-      {!uncertain && !loginRequired && target.skillUnavailable && <PersistentFeedback key={target.key}
-        title={t("skillListDown")} retry={target.retrySkills} retryLabel={t("checkAgain")} disabled={target.retryingSkills || probe.isPending} />}
-      {folderFailure && <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-        <p role="alert" className="text-amber">{t(isolatedFailure ? "launchSlot" : "launchFolder")}</p>
-        {isolatedFailure && <>
-          <Button variant="outline" onClick={() => setWorktreeCheck("open")}>{t("checkSlot")}</Button>
-          <MessageDialog open={!!worktreeCheck} title={t("checkSlot")} closeLabel={t("outcomeClose")}
-            description={[chosen?.git?.branch ?? branchControl?.isolateBaseBranch, cwd ?? thread?.worktreeId].filter(Boolean).join(" · ")}
-            pending={worktreeCheck === "busy"} onClose={() => setWorktreeCheck(undefined)}
-            {...(worktreeCheck === "failed" && { error: t("worktreeVerifyFailed") })}
-            primaryAction={{ label: t("checkAgain"), onClick: async () => {
-              setWorktreeCheck("busy");
-              const valid = await branchControl?.onCheckWorktree?.();
-              setWorktreeCheck(valid ? undefined : "failed");
-              if (valid) void target.retry();
-            } }} />
-        </>}
-      </div>}
       <div aria-live="polite" className="mb-1 text-[12px] text-secondary empty:hidden">{message}</div>
       {commands.feedback && <output className="block text-xs text-secondary">{commands.feedback}
         {commands.retry && <Button size="xs" disabled={blocked || primary.mode === "blocked"} onClick={commands.retry}>{t("inspectRetry")}</Button>}
       </output>}
-      {bannerReasons.length > 0 && <p role="alert" className="mb-2 flex flex-wrap items-center justify-between gap-2 break-words rounded-md border border-hairline bg-surface px-3 py-2 text-xs text-amber">
-        <span className="min-w-0 break-words">{bannerReasons.join(" · ")}</span>
-        {visibleReadFailure && !loginRequired && <Button size="xs" variant="outline" disabled={target.retrying} onClick={() => void target.retry()}>{t("retryFiles")}</Button>}
-      </p>}
-      {recoveryShown && <div id={issueId} className="mb-2">{recovery}</div>}
-      {/* Focus refetch clears the error while the native picker returns. Keep its owner mounted. */}
-      {adoption && !recoveryShown && <div id={issueId} className="mb-3"><ProjectRecoveryNotice message={adoption} path={project?.workspaceRoot} /></div>}
-      {!adoption && project && project.status !== "archived" && !isolatedFailure && !unconfirmed && <ProjectDirectoryAction key={project.id + project.workspaceRoot}
-        project={project} recovery onRecovered={folderFailure} visible={!!folderFailure || target.unavailable || !!branchControl?.rootUnavailable}
-        collapsed={recoveryShown} />}
-      {!adoption && !folderFailure && !uncertain && !recoveryShown && worktreeIssue && <p id={issueId} role="alert" className="mb-2 rounded-md border border-hairline bg-surface px-3 py-2 text-[12px] text-amber">{worktreeIssue}</p>}
-      {!loginRequired && !policyState && selection && providers.some(p => p.instanceId === selection.instanceId && p.status === "ready") && !allowed.includes(mode) && (
-        <output className="mb-2 block text-xs text-amber">{chosen?.readonly ? t("readOnlyUnsupported") : allowed.length ? t("permissionConflict", {
-          requested: t(permissionCopy[mode][0]),
-          available: allowed.map(item => t(permissionCopy[item][0])).join(" / "),
-        }) : t("permissionUnavailable")}</output>
-      )}
       {execution?.headerLead}
       <ReferenceScope.Provider value={{
         enabled: true,
-        status: target.validationStatus,
+        status: target.skillUnavailable ? "failed" : target.validationStatus,
+        invalidReferences: target.invalidReferences,
+        retryReference: uncertain || recovery.reviewing ? undefined : target.retryReference,
         fileStatus: target.fileStatus,
         invalidFiles: target.invalidFiles,
         invalidSkillKeys: target.invalidSkillKeys,
@@ -656,7 +638,9 @@ export function ConnectedComposer({ folderFailure, editorRef, draftSession, prev
         retrying: target.retrying,
         onRetry: () => { void target.retry(); },
       }}>
-      <UnifiedComposer
+      <InlineRecoveryComposer issues={modelBlocked ? [...issues, modelIssue] : issues} workspace={workspace} permissionReason={permissionReason}
+        referenceReason={referenceReason} locked={uncertain}
+        {...(recovery.checkReceipt && { receipt: { check: recovery.checkReceipt, checking: false } })}
         stopControl={runControl?.mode === "stop" && (primary.mode === "steer" || primary.mode === "queue")
           ? runControl : undefined}
         configure={configure}
@@ -682,7 +666,7 @@ export function ConnectedComposer({ folderFailure, editorRef, draftSession, prev
             : projectsFailed ? { status: "error", message: t("projectsReadError") }
             : { status: "projects-pending", visible: projectsWaiting } : files.isPending ? { status: "loading" } :
             files.isError ? { status: "error", message: t("inlineRefSearchError") } : files.data.items.length ? { status: "ready", items: files.data.items } : { status: "empty" },
-          catalogReady: target.catalogReady, skills: target.skills, commands: setup ? target.commands.map(item => item.id === "model" ? { ...item, description: t("inputProvider") } : item) : target.commands, onSlashCommand: commands.dispatch,
+          catalogReady: target.catalogReady, skills: target.skills, commands: uncertain ? [] : setup ? target.commands.map(item => item.id === "model" ? { ...item, description: t("inputProvider") } : item) : target.commands, onSlashCommand: commands.dispatch,
           draftSession, historyKey, promptHistory, olderPrompts,
         }}
         picker={{
@@ -696,8 +680,8 @@ export function ConnectedComposer({ folderFailure, editorRef, draftSession, prev
           ...((inputLocked || primaryControl) && { onAction: submit }) }}
         context={{
           project, projects, projectsRead, projectsFailed, projectsWaiting, selectedProjectId: thread?.projectId, slots, branchControl,
-          slotsLoading, selectedSlotId: thread?.worktreeId, contextDisabled: contextDisabled || recoveryShown, sending,
-          describedBy: worktreeIssue || recoveryShown ? issueId : undefined, mode, policyState, previousMode, permissionMenu, supported, allowed, onProject, onSlot, onMode,
+          slotsLoading, selectedSlotId: thread?.worktreeId, contextDisabled, sending,
+          mode, policyState, previousMode, permissionMenu, supported, allowed, onProject, onSlot, onMode,
           providerState: providersLoading ? "pending" : retryProviders ? "failed" : undefined,
         }}
       />
@@ -737,7 +721,7 @@ export function UnifiedComposer({ editor, picker, primary, stopControl, context,
   const editorDomRef = useRef<ComposerFocusHandle | null>(null);
   const resolvedEditorRef = editor.editorRef ?? editorDomRef;
   const resolvedReturnFocusTarget = picker.returnFocusTarget ?? (() => resolvedEditorRef.current);
-  const setup = !editor.referenceOnly && !picker.disabled && needsProviderSetup(picker.providers, picker.loading, picker.capabilities);
+  const setup = !picker.recovery && !editor.referenceOnly && !picker.disabled && needsProviderSetup(picker.providers, picker.loading, picker.capabilities);
   const teamLabel = team
     ? (team.label ?? (team.badgeCount && team.badgeCount > 0
       ? t("teamTriggerLabelActive", { selected: team.badgeCount })
@@ -771,20 +755,14 @@ export function UnifiedComposer({ editor, picker, primary, stopControl, context,
     </Tooltip>
   ) : undefined;
 
-  const retryList = picker.capabilities.retry;
   return <>
-    {retryList && !picker.open && !picker.loading && picker.providers.length === 0 &&
-      <ModelListRecovery retry={() => {
-        retryList();
-        resolvedEditorRef.current?.focus();
-      }} />}
     <TiptapComposer {...editor}
       compact
       inlineReferences
       editorRef={resolvedEditorRef}
       footerLeft={<>{teamPicker ?? teamButton}{inputFeedback}</>}
       footerRight={<>{delivery}{setup ? <ProviderSetup
-        instance={picker.providers.find(item => item.instanceId === picker.selection?.instanceId) ?? picker.providers[0]}
+        instance={picker.selection ? picker.providers.find(item => item.instanceId === picker.selection?.instanceId) : picker.providers[0]}
         onConfigure={configure} /> :
         <ModelPicker {...picker} returnFocusTarget={resolvedReturnFocusTarget} />}</>}
       primaryAction={submit => <>

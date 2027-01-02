@@ -9,7 +9,9 @@ import { Tooltip } from "@/components/ui/tooltip";
 
 type Action = () => Promise<boolean>;
 
-export function PendingOutcome({ first, target, focus, children, check, continueOriginal, legacy, folderLost, queuePaused = true, resumeQueue = false, initialOpen = true }: {
+export function PendingOutcome({ requested, dismiss, first, target, focus, children, check, continueOriginal, legacy, folderLost, queuePaused = true, resumeQueue = false, initialOpen = true }: {
+  requested?: boolean;
+  dismiss?: () => void;
   first: boolean;
   target: HTMLElement | null;
   focus: HTMLElement | null;
@@ -25,7 +27,7 @@ export function PendingOutcome({ first, target, focus, children, check, continue
   const { t } = useTranslation("workbench");
   const risk = first ? t("inputFrozen") : resumeQueue ? t("queueReplayRisk")
     : t(queuePaused ? "resumeRisk" : "resumeTurnRisk");
-  return <OutcomeDialog target={target} focus={focus} initialOpen={initialOpen} check={check}
+  return <OutcomeDialog {...(requested && { requested, dismiss })} target={target} focus={focus} initialOpen={initialOpen} check={check}
     label={t(first ? "deliveryClock" : "resumeClock")}
     title={t(first ? "deliveryUnknown" : resumeQueue ? "queueOutcomeUnknown" : "resumeUnknown")}
     description={t(first && folderLost ? "deliveryFolderLost" : legacy ? "outcomeLegacy" : "outcomeReadOnly")}

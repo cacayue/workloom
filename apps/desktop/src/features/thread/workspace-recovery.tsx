@@ -10,35 +10,23 @@ export type RecoveryTarget = {
   path: string;
 };
 
-export function WorkspaceRecovery<T extends RecoveryTarget>({ targets, pending, error, onConfirm, onReceipt, targetsLoading, onChooserChange, retryTargets, probeFailed }: {
+export function WorkspaceRecovery<T extends RecoveryTarget>({ targets, pending, error, onConfirm, open, onOpenChange, targetsLoading, retryTargets, finalFocus }: {
+  finalFocus?: () => boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   targets: readonly T[];
   pending: boolean;
   error?: React.ReactNode | undefined;
   onConfirm: (target: T) => Promise<boolean>;
-  onReceipt?: (() => void) | undefined;
   retryTargets?: (() => void) | undefined;
   targetsLoading?: boolean;
-  probeFailed?: boolean;
-  onChooserChange?: (open: boolean) => void;
 }) {
   const { t } = useTranslation("workbench");
   const group = useId();
-  const [open, setOpen] = useState<boolean>();
   const [selectedId, setSelectedId] = useState<string>();
-  function changeOpen(next: boolean) {
-    setOpen(next);
-    onChooserChange?.(next);
-  }
   const selected = targets.find(target => target.id === selectedId);
 
-  return <>
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-hairline bg-surface px-3 py-2">
-      <p role="alert" className="text-xs text-amber">{t(onReceipt ? "recoveryUnknownReceipt" : probeFailed ? "recoveryWorkspaceProbeFailed" : "recoveryWorkspaceUnavailable")}</p>
-      <Button size="xs" variant="outline" onClick={onReceipt ? onReceipt : () => changeOpen(true)}>
-        {t(onReceipt ? "recoveryCheckReceipt" : "recoveryChooseWorkspace")}
-      </Button>
-    </div>
-    {open !== undefined && <Dialog open={open && !onReceipt} onOpenChange={changeOpen} dismissDisabled={pending}
+  return <Dialog {...(finalFocus && { finalFocus })} open={open} onOpenChange={onOpenChange} dismissDisabled={pending}
       title={t("recoveryChooseWorkspace")} description={t("recoveryKeepsDraft")} closeLabel={t("recoveryBackDraft")}>
       {retryTargets && <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-amber">
         <p role="alert">{t("projectsReadError")}</p>
@@ -59,9 +47,8 @@ export function WorkspaceRecovery<T extends RecoveryTarget>({ targets, pending, 
       {error && <div role="alert" className="text-xs text-danger">{error}</div>}
       <div className="flex justify-end">
         <Button size="sm" variant="ink" disabled={!selected || pending} onClick={async () => {
-          if (selected && await onConfirm(selected)) changeOpen(false);
+          if (selected && await onConfirm(selected)) onOpenChange(false);
         }}>{t("recoveryConfirmWorkspace")}</Button>
       </div>
-    </Dialog>}
-  </>;
+    </Dialog>;
 }

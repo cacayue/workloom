@@ -32,12 +32,12 @@ interface MinimalBranchControl {
   readonly onSetIsolate: (isolated: boolean, baseBranch?: string) => void;
   readonly onSelectBranch: (branchName: string) => void;
   readonly onCreateBranch?: ((branchName: string) => void) | undefined;
-  readonly onCheckWorktree?: () => Promise<boolean>;
   readonly onRetry?: (() => void) | undefined;
   readonly onOpenChange?: ((open: boolean) => void) | undefined;
 }
 
 export interface ComposerContextStripProps {
+  recoveryControls?: Partial<Record<"project" | "workspace" | "permission", React.ReactNode>>;
   project: Project | undefined;
   projects: readonly Project[];
   projectsRead: boolean;
@@ -50,7 +50,6 @@ export interface ComposerContextStripProps {
   contextDisabled: boolean;
   permissionDisabled?: boolean;
   sending: boolean;
-  describedBy?: string | undefined;
   previousMode?: RuntimeMode | undefined;
   mode: RuntimeMode;
   supported: readonly RuntimeMode[];
@@ -88,7 +87,8 @@ export function ContextRow(props: ComposerContextStripProps & { baseline?: Runti
     </span>
   );
   const projectLocked = !!project && (branchControl?.locked || contextDisabled);
-  const useUnifiedGitControl = !!project && !!branchControl && branchControl.projectGit.isGit;
+  const showDirectoryControl = !!project && !!branchControl &&
+    (branchControl.projectGit.isGit || (branchControl.rootUnavailable && !selectedSlotId));
 
   return (
     <div className="@container/context flex min-h-8 min-w-0 flex-wrap items-center justify-between gap-2 px-1.5 pt-1.5 text-[12px] text-secondary">
@@ -97,7 +97,7 @@ export function ContextRow(props: ComposerContextStripProps & { baseline?: Runti
         @max-[218px]/context:flex-col @max-[218px]/context:items-start
         @max-[218px]/context:[&>*]:h-auto @max-[218px]/context:[&>*]:min-h-6
         @max-[218px]/context:[&>*]:max-w-full @max-[218px]/context:[&>*]:gap-1 @max-[218px]/context:[&>*]:px-1">
-        {projectLocked ? (
+        {props.recoveryControls?.project ?? (projectLocked ? (
           <span title={project.workspaceRoot} className="inline-flex h-6 max-w-[180px] min-w-0 items-center gap-1.5 px-1.5 text-[12px] text-secondary">
             <Folder className="size-3.5 shrink-0" aria-hidden="true" />
             {projectText}
@@ -141,9 +141,9 @@ export function ContextRow(props: ComposerContextStripProps & { baseline?: Runti
               </Menu.Positioner>}</ComposerPopupContent>
             </MaterialPortal>
           </Menu.Root>
-        )}
+        ))}
 
-        {useUnifiedGitControl ? (
+        {props.recoveryControls?.workspace ?? (!props.recoveryControls?.project && showDirectoryControl ? (
           <ComposerBranchControl
             bindOnly={branchControl.bindOnly}
             canIsolate={branchControl.canIsolate}
@@ -168,10 +168,10 @@ export function ContextRow(props: ComposerContextStripProps & { baseline?: Runti
             onRetry={branchControl.onRetry}
             onOpenChange={branchControl.onOpenChange}
           />
-        ) : null}
+        ) : null)}
       </div>
 
-      <div className="ml-auto min-w-0 max-w-full"><PermissionMenu {...props} {...props.permissionMenu} /></div>
+      <div className="ml-auto min-w-0 max-w-full">{props.recoveryControls?.permission ?? <PermissionMenu {...props} {...props.permissionMenu} />}</div>
     </div>
   );
 }

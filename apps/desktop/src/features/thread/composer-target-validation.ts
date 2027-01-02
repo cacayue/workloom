@@ -1,5 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
-import { useQuery } from "@tanstack/react-query";
+import { useLayoutEffect, useRef } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { RUNTIME_ERROR_CODES, type ModelSelection, type RuntimeMode } from "@workloom/contracts";
 import { useTranslation } from "react-i18next";
 import { ApiClientError } from "@/api/orpc-client";
@@ -38,8 +39,9 @@ export function useWorkspaceTarget(
   const uniqueFiles = Array.from(new Set(files));
   const uniqueReferences = Array.from(new Set(references));
   const active = enabled && !!selection && cwd !== undefined;
+  const queryKey = ["composer-target", ...key, includeSkills, uniqueFiles, uniqueReferences];
   const query = useQuery({
-    queryKey: ["composer-target", ...key, includeSkills, uniqueFiles, uniqueReferences],
+    queryKey,
     enabled: active,
     queryFn: ({ signal }) => composerApi.workspace({
       ...target, files: uniqueFiles, references: uniqueReferences,
@@ -54,7 +56,7 @@ export function useWorkspaceTarget(
     .filter(skill => skill.enabled && skill.userInvocable !== false)
     .map(skill => ({ name: skill.name, path: skill.path, description: skill.description ?? "",
       scope: skill.scope === "project" ? "project" : "user" }));
-  return { target, key, query, snapshot, skills, active };
+  return { target, key, queryKey, query, snapshot, skills, active };
 }
 
 export function useComposerTarget({ runtimeMode, selection, cwd, workspaceInvalid = false, checkout, isolated, threadId, doc, prompt, browseSkills, browseCommands }: Target) {
@@ -63,7 +65,6 @@ export function useComposerTarget({ runtimeMode, selection, cwd, workspaceInvali
   const chips = composerChips(doc);
   const fileChips = chips.filter(chip => chip.kind === "file" && typeof chip.value === "string");
   const files = fileChips.map(chip => String(chip.value));
-  const renderedFilePaths = new Set(files);
   const references = chips.filter(chip => chip.kind === "thread").map(chip => String(chip.value));
   const selected = chips.filter(chip => chip.kind === "skill");
   const commands: ComposerSlashCommand[] = [...defaultSlashCommands(t)];
@@ -71,10 +72,31 @@ export function useComposerTarget({ runtimeMode, selection, cwd, workspaceInvali
   const providerCommand = !!command && !commands.some(item => item.name === command);
   const scope = { runtimeMode, selection, cwd, checkout, isolated };
   const needsCheck = providerCommand || files.length > 0 || references.length > 0 || selected.length > 0;
-  const { target, key, query, snapshot, skills, active } = useWorkspaceTarget(scope, {
+  const { target, key, queryKey, query, snapshot, skills, active } = useWorkspaceTarget(scope, {
     enabled: needsCheck || browseCommands, includeSkills: selected.length > 0,
     files: isolated ? [] : files, references,
   });
+  const client = useQueryClient();
+  const validationKey = JSON.stringify([key, files, references]);
+  const current = useRef<{ key: string } | null>(null);
+  useLayoutEffect(() => {
+    current.current = { key: validationKey };
+    return () => { current.current = null; };
+  }, [validationKey]);
+  async function retryReference(value: string) {
+    const owner = current.current;
+    if (!owner || owner.key !== validationKey || !selection || cwd === undefined || query.isFetching ||
+      value === threadId || !references.includes(value)) return false;
+    // A rejection is evidence about an earlier send, never permission to reuse a cached success.
+    const before = client.getQueryState(queryKey)?.dataUpdateCount ?? 0;
+    try {
+      const result = await query.refetch({ throwOnError: true });
+      return current.current === owner && (client.getQueryState(queryKey)?.dataUpdateCount ?? 0) > before &&
+        result.isSuccess && result.data.executionChecked === true && !result.data.invalidReferences.includes(value);
+    } catch {
+      return false;
+    }
+  }
   // Browsing suggestions must never hold a message behind a catalog read.
   const catalog = useWorkspaceTarget(scope, { enabled: browseSkills && !selected.length });
   const catalogReady = (selected.length ? snapshot : catalog.snapshot)?.skillCatalogStatus === "available";
@@ -114,10 +136,10 @@ export function useComposerTarget({ runtimeMode, selection, cwd, workspaceInvali
   const workspaceReasons: string[] = [];
   const readFailureReasons: string[] = [];
   const allFileReasons: string[] = [];
-  const uncoveredFileReasons: string[] = [];
   const skillReasons: string[] = [];
   const invalidSkillKeys: string[] = [];
   const referenceReasons: string[] = [];
+  const invalidReferences: string[] = [];
 
   if (failed && serverWorkspaceFailed) {
     workspaceReasons.push(formatApiFailure(query.error, errors));
@@ -127,9 +149,6 @@ export function useComposerTarget({ runtimeMode, selection, cwd, workspaceInvali
     if (!isolated) {
       for (const file of snapshot.invalidFiles) {
         allFileReasons.push(t("invalidFile", { file }));
-        if (!renderedFilePaths.has(file)) {
-          uncoveredFileReasons.push(t("invalidFile", { file }));
-        }
       }
     }
 
@@ -144,8 +163,10 @@ export function useComposerTarget({ runtimeMode, selection, cwd, workspaceInvali
   }
   for (const file of independent?.invalidFiles ?? []) allFileReasons.push(t("invalidFile", { file }));
   for (const chip of chips.filter(item => item.kind === "thread")) {
-    if (chip.value === threadId || (snapshot ?? independent)?.invalidReferences.includes(chip.value))
+    if (chip.value === threadId || (snapshot ?? independent)?.invalidReferences.includes(chip.value) || chip.status === "unavailable") {
+      invalidReferences.push(chip.value);
       referenceReasons.push(t("invalidReference", { name: chip.label }));
+    }
   }
 
   const reasons = [...workspaceReasons, ...readFailureReasons, ...allFileReasons, ...skillReasons, ...referenceReasons];
@@ -164,19 +185,19 @@ export function useComposerTarget({ runtimeMode, selection, cwd, workspaceInvali
     unknownCommand: providerCommand && !!snapshot && !commands.some(item => item.name === command),
     skillUnavailable: snapshot?.skillCatalogStatus === "unavailable" ||
       (catalog.active && (catalog.query.isError || catalog.snapshot?.skillCatalogStatus === "unavailable")),
+    invalidReferences,
+    workspaceFailure: workspaceReasons[0],
+    modelFailure: code === RUNTIME_ERROR_CODES.ModelUnavailable ? readFailureReasons[0] : undefined,
+    readFailure: readFailureReasons[0],
+    referenceFailure: allFileReasons[0] ?? skillReasons[0] ?? referenceReasons[0],
+    hasReferences: !!(files.length || selected.length || references.length),
     invalidFiles: fileStatus === "ready" ? snapshot?.invalidFiles : undefined,
     invalidSkillKeys: validationStatus === "ready" ? Array.from(new Set(invalidSkillKeys)) : [],
     fileStatus,
     validationStatus,
-    workspaceReasons,
-    readFailureReasons,
-    allFileReasons,
-    uncoveredFileReasons,
-    skillReasons,
     commands,
     skills: selected.length ? skills : catalog.skills,
     reasons,
-    referenceReasons,
     target,
     coversSubmission,
     key: JSON.stringify(key),
@@ -192,5 +213,6 @@ export function useComposerTarget({ runtimeMode, selection, cwd, workspaceInvali
       if (selected.length && active) void query.refetch();
       else if (catalog.active) void catalog.query.refetch();
     },
+    checking, validationKey, retryReference,
   };
 }

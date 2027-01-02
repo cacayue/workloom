@@ -7,8 +7,7 @@ import { useTranslation } from "react-i18next";
 import type { CleanWorktreeRequest, Project } from "@workloom/contracts";
 import { api, apiQuery } from "@/api/orpc-client";
 import { slotsQuery } from "./api";
-import { usableSlot } from "./composer-options";
-import { editDraft, useDraftStore, type DraftSession } from "./draft-store";
+import { editDraft, type DraftSession } from "./draft-store";
 import { formatApiFailure, isWorkspaceUnavailable } from "./thread-failure";
 
 type CheckoutTarget = { branch: string; checkout: string; create: boolean; head: string | null };
@@ -96,7 +95,7 @@ export function useWorkspaceBranches(project?: Project, draft?: DraftSession, ac
     return api.projects.removeWorktree({ params: { projectId, worktreeId: slotId }, body });
   },
     onSuccess: (_result, operation) => { void refresh(operation.projectId); } });
-  return { overview, slots, remove, branchReview, switching: !!switching, branchControl: {
+  return { overview, slots, branches, remove, branchReview, switching: !!switching, branchControl: {
     bindOnly: !draft,
     retryOverview: overview.isError && !isWorkspaceUnavailable(overview.error) ? () => void overview.refetch() : undefined,
     retrySlots: slots.isError && !isWorkspaceUnavailable(slots.error) ? () => void slots.refetch() : undefined,
@@ -112,19 +111,5 @@ export function useWorkspaceBranches(project?: Project, draft?: DraftSession, ac
     onSelectBranch: (branch: string) => void checkout(branch),
     onCreateBranch: (branch: string) => void checkout(branch, true),
     onRetry: () => { void branches.refetch(); },
-    async onCheckWorktree() {
-      if (!draft || !project || !draft.failure || draft.pending) return false;
-      const [root, candidates] = await Promise.all([overview.refetch(), slots.refetch()]);
-      if (!root.isSuccess || !candidates.isSuccess) return false;
-      if (draft.binding.worktreeId) {
-        if (!candidates.data.some(item => item.id === draft.binding.worktreeId && usableSlot(item, project))) return false;
-      } else {
-        const bases = await branches.refetch();
-        if (!draft.isolateInWorktree || !bases.isSuccess || !bases.data.items.some(item => item.name === draft.isolateBaseBranch)) return false;
-      }
-      if (useDraftStore.getState().drafts[draft.id]?.failure !== draft.failure) return false;
-      editDraft(draft.id, {});
-      return true;
-    },
   } };
 }
