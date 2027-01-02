@@ -470,6 +470,7 @@ export function WorkbenchShell() {
                     settling: !!activeThreadId && index.settlingIds.has(activeThreadId), projectList: index.projectList, projectsWaiting: index.projectsWaiting, hostOffline,
                     providers: providerList.data?.providers ?? [], providersLoading: providerList.isPending ||
                       (!providerList.isError && !!providerList.data?.providers.some(providerCheckPending)),
+                    ...(!settings && snapshot.isError && { retrySettings: () => void snapshot.refetch() }),
                     ...(providerList.isError && { retryProviders: () => void providerList.refetch() }) }}
                   actions={{ onThreadChange: thread => index.mergeCommandThread(thread, "binding"),
                     onRestore: async id => {

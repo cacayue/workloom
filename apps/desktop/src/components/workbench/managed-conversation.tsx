@@ -272,6 +272,7 @@ function useParentConversation(props: ConversationProps) {
     }
 
     return {
+      browseSkills: !!modalOpen,
       teamPicker: <TeamPicker key={JSON.stringify([scopeKey, activeProjectId])} projectId={activeProjectId}
           crews={catalog.crews} presets={catalog.presetSummaries} current={preferred} defaults={defaultCrew(settings, activeProjectId)}
           status={catalog.catalogStatus} retry={catalog.retryCatalog}

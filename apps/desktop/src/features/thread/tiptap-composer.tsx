@@ -85,6 +85,7 @@ export interface TiptapComposerProps {
   invalidExecutionRefs?: Readonly<Record<string, { status: "active" | "missing" | "forbidden" | "unavailable"; reason?: string }>>;
   agents?: readonly ComposerAgentCandidate[];
   commands?: readonly ComposerSlashCommand[];
+  catalogReady?: boolean;
   skills?: readonly ComposerSkillCandidate[];
   disabled?: boolean;
   onAddAttachment?: () => void;
@@ -94,6 +95,7 @@ export interface TiptapComposerProps {
   footerRight?: ReactNode;
   onNativeEdit?: (() => void) | undefined;
   onChange?: (serializedText: string, chipDoc?: JSONContent) => void;
+  onCatalogTrigger?: (kind: "command" | "skill" | undefined) => void;
   onQueryFiles?: (query: string) => void;
   onCloseFiles?: () => void;
   onRetryFiles?: (() => void) | undefined;
@@ -268,6 +270,7 @@ export function TiptapComposer({
   invalidExecutionRefs,
   agents = [],
   commands,
+  catalogReady = true,
   skills = [],
   disabled = false,
   onAddAttachment,
@@ -277,6 +280,7 @@ export function TiptapComposer({
   footerRight,
   onChange,
   onNativeEdit,
+  onCatalogTrigger,
   onQueryFiles,
   onCloseFiles,
   onRetryFiles,
@@ -303,6 +307,9 @@ export function TiptapComposer({
     setDisplayMeta(prev => (prev.signature === next.signature ? prev : next));
   }, []);
   const [trigger, setTrigger] = useState<ComposerTriggerMatch | null>(null);
+  useLayoutEffect(() => {
+    onCatalogTrigger?.(trigger?.kind === "file" ? undefined : trigger?.kind);
+  }, [onCatalogTrigger, trigger?.kind]);
   const suppressedFrom = useRef<number | null>(null);
 
   const { handleArrowHistory, notifyUserEdit, resetHistoryCursor } = useComposerPromptHistory(historyKey, promptHistory, olderPrompts);
@@ -858,6 +865,8 @@ export function TiptapComposer({
     bridgeRef.current = {
       trigger, dismissTrigger, handleHistoryKey, onEscape, submit: handleSubmit,
       captureSelection: trigger?.kind === "file" || activeKey !== undefined,
+      exactCommand: !!onCatalogTrigger && trigger?.kind === "command" &&
+        filteredCommands.some(item => item.name === value?.trim() && activeKey === "command:" + item.id),
       choose: options[activeIndex]?.choose,
       move(step) {
         if (!options.length) return;
@@ -865,7 +874,7 @@ export function TiptapComposer({
         setActiveKey(options[next]!.key);
       },
     };
-  }, [activeKey, activeIndex, options, dismissTrigger, handleHistoryKey, handleSubmit, onEscape, trigger]);
+  }, [activeKey, activeIndex, options, dismissTrigger, handleHistoryKey, handleSubmit, onEscape, trigger, filteredCommands, onCatalogTrigger, value]);
 
   const inlineReferenceValue = useMemo(() => ({
     enabled: inlineReferences,
@@ -891,7 +900,7 @@ export function TiptapComposer({
       <AnimatedHeight open={Boolean(queueTray)}>{queueTray}</AnimatedHeight>
 
       <output className="sr-only">{options[activeIndex]?.label}</output>
-      {trigger && <ComposerTriggerMenu
+      {trigger && (trigger.kind === "file" || catalogReady || filteredCommands.length > 0 || filteredSkills.length > 0) && <ComposerTriggerMenu
         referenceOnly={referenceOnly}
         anchor={shellRef}
         trigger={trigger}
