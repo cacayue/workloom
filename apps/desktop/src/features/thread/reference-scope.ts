@@ -13,6 +13,8 @@ export interface ReferenceScopeValue {
   readonly enabled: boolean;
   readonly status: ReferenceValidationStatus;
   readonly fileStatus: ReferenceValidationStatus;
+  readonly retryReference?: ((value: string) => Promise<boolean>) | undefined;
+  readonly invalidReferences?: readonly string[];
   readonly invalidFiles: readonly string[] | undefined;
   readonly invalidSkillKeys: readonly string[] | undefined;
   readonly projectId: string | undefined;

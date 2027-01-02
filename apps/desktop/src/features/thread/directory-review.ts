@@ -4,6 +4,7 @@ import { create } from "zustand";
 
 export const DirectoryReview = createContext<{
   pending: boolean;
+  relocated: () => void;
   review: (project: Project, next: string) => void;
 } | null>(null);
 

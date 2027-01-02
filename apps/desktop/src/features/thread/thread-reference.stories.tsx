@@ -125,12 +125,9 @@ function InlineComposerPreview({ mode }: { mode: "draft" | "conversation" | "edg
               <Button size="iconSm" variant="ghost" aria-label={t("composer")}>
                 <Paperclip className="size-4 text-secondary" aria-hidden="true" />
               </Button>
-              <div className="flex items-center gap-2">
-                {mode === "edge" && <span className="text-xs text-danger">{t("referenceWarning")}</span>}
-                <Button size="iconSm" className="rounded-full bg-accent text-white hover:bg-accent/90" aria-label="Send">
-                  <ArrowUp className="size-4" aria-hidden="true" />
-                </Button>
-              </div>
+              <Button size="iconSm" className="rounded-full bg-accent text-white hover:bg-accent/90" aria-label="Send">
+                <ArrowUp className="size-4" aria-hidden="true" />
+              </Button>
             </div>
           </div>
         </div>

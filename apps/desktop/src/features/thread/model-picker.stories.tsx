@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { provider } from "@/stories/workbench/story-data";
 import { Button } from "@/components/ui/button";
 import { TiptapComposer, type ComposerFocusHandle } from "./tiptap-composer";
-import { ModelListRecovery, ModelPicker } from "./composer";
+import { ModelPicker } from "./composer";
 
 const catalog = providersContract.list["~orpc"].outputSchema!;
 const model = provider.models[0]!;
@@ -48,7 +48,6 @@ function Page({ scene }: { scene: Scene }) {
   return <div className="flex min-h-screen items-end justify-center bg-canvas p-3">
     <div ref={anchor} className="w-full max-w-[760px]">
       {scene === "alert" && <p role="alert" className="mb-2 rounded-md border border-hairline bg-surface px-3 py-2 text-xs text-amber">{t("pickerAlert")}</p>}
-      {recovery && failed && !open && <ModelListRecovery retry={retry} />}
       {recovery ? <TiptapComposer editorRef={draft} value={message} onChange={setMessage} fileState={{ status: "unbound" }}
         footerRight={picker} primaryAction={<Button disabled variant="ink">发送</Button>} /> :
       <div className="flex justify-end rounded-composer border border-hairline bg-surface p-2 shadow-composer">

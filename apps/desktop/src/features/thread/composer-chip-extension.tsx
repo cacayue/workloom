@@ -2,6 +2,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { createContext, useContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { MarkdownLinks } from "./markdown-links";
+import { ReferenceScope } from "./reference-scope";
 import { threads } from "./api";
 import { useReference } from "./verified-thread-link";
 import { Node, mergeAttributes, type Editor } from "@tiptap/core";
@@ -11,7 +12,7 @@ import type { EditorView } from "@tiptap/pm/view";
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { executionTargetKey, threadMarkdown, type ThreadReferenceResult } from "@workloom/contracts";
-import { Archive, CircleAlert, CornerDownRight, Cpu, FileCode2, FileText, MessageSquare, SlidersHorizontal, Sparkles, Users, X } from "lucide-react";
+import { Archive, CircleAlert, RefreshCw, CornerDownRight, Cpu, FileCode2, FileText, MessageSquare, SlidersHorizontal, Sparkles, Users, X } from "lucide-react";
 import { m } from "motion/react";
 import { MOTION_FAST } from "@/components/ui/motion";
 import { cn } from "@/lib/cn";
@@ -126,6 +127,7 @@ function ComposerChipNodeView(props: NodeViewProps) {
   const inlineRefCtx = useContext(InlineReferenceContext);
   const { threadKey } = useContext(MarkdownLinks);
   const previews = useContext(ThreadPreviewContext);
+  const scope = useContext(ReferenceScope);
   const rawKind = node.attrs.kind;
   const label = String(node.attrs.label ?? "");
   const value = String(node.attrs.value ?? "");
@@ -159,17 +161,25 @@ function ComposerChipNodeView(props: NodeViewProps) {
           : "file";
 
   if (kind === "thread") {
-    const props = { label, value, meta, status, remove() {
+    const retryReference = scope?.retryReference;
+    const retry = retryReference && value !== threadKey ? async () => {
+      if (!await retryReference(value) || editor.isDestroyed || !editor.isEditable) return;
+      const pos = props.getPos();
+      if (pos === undefined || editor.state.doc.nodeAt(pos) !== node || status !== "unavailable") return;
+      editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, status: "active" })
+        .setMeta("addToHistory", false));
+    } : undefined;
+    const chip = { label, value, meta, status, retry, remove() {
       if (!editor.isEditable) return;
       deleteNode();
       editor.view.focus();
     } };
     if (previews) {
       const preview = previews.get(value);
-      return <ThreadChip {...props} preview={preview} status={status === "unavailable" ? status : preview?.status ?? "unavailable"} />;
+      return <ThreadChip {...chip} preview={preview} status={status === "unavailable" ? status : preview?.status ?? "unavailable"} />;
     }
     return threadKey === "__draft__" || status === "unavailable"
-      ? <ThreadChip {...props} /> : <CheckedChip key={JSON.stringify([threadKey, value])} {...props} target={threadKey} />;
+      ? <ThreadChip {...chip} /> : <CheckedChip key={JSON.stringify([threadKey, value])} {...chip} target={threadKey} />;
   }
 
   const Icon = kind === "pasted-text" ? FileText : kind === "skill" ? Sparkles : FileCode2;
@@ -191,7 +201,7 @@ function ComposerChipNodeView(props: NodeViewProps) {
   );
 }
 
-type ChipProps = { label: string; value: string; meta: string | undefined; status: string; remove: () => void };
+type ChipProps = { retry?: (() => Promise<void>) | undefined; label: string; value: string; meta: string | undefined; status: string; remove: () => void };
 
 function CheckedChip({ target, ...props }: ChipProps & { target: string }) {
   const { t } = useTranslation("workbench");
@@ -269,12 +279,14 @@ function PreviewContent({ preview }: { preview: ThreadReferenceResult }) {
   );
 }
 
-function ThreadChip({ label, value, status, meta, preview, target, projectName, remove }: ChipProps & {
+function ThreadChip({ retry, label, value, status, meta, preview, target, projectName, remove }: ChipProps & {
   preview?: ThreadReferenceResult | undefined;
   projectName?: string | undefined;
   target?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const scope = useContext(ReferenceScope);
+  if (scope?.invalidReferences?.includes(value)) status = "unavailable";
   const draft = !preview && !target && status !== "unavailable";
   const { t } = useTranslation("workbench");
   const source = preview?.status !== "unavailable" && status !== "unavailable" ? preview : undefined;
@@ -311,8 +323,15 @@ function ThreadChip({ label, value, status, meta, preview, target, projectName, 
         <span className="max-w-[16em] truncate">{title}</span>
         {showProject && <span className="max-w-[35%] truncate border-l border-hairline pl-1 text-xs font-normal text-secondary">{hint}</span>}
         {archived && <span className="shrink-0 text-xs font-normal text-secondary">{meta}</span>}
+        {unavailable && retry && <button type="button" aria-label={t("inspectRetry")} disabled={scope?.retrying}
+          data-inline-ref-invalid="true" className="inline-grid size-5 shrink-0 place-items-center rounded-sm hover:bg-subtle focus-visible:outline-2 focus-visible:outline-accent"
+          onMouseDown={event => event.preventDefault()} onClick={event => {
+            event.stopPropagation();
+            void retry();
+          }}><RefreshCw className="size-3" aria-hidden /></button>}
         <button
           type="button"
+          data-inline-ref-invalid={unavailable && !retry || undefined}
           aria-label={t("referenceRemove", { title })}
           onMouseDown={event => event.preventDefault()}
           onClick={event => {

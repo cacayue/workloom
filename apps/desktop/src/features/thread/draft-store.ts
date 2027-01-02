@@ -269,7 +269,7 @@ export function editDraft(id: string, patch: Partial<Pick<DraftSession, "preferr
     delete draft.runtimeMode;
   }
   if (patch.binding && (current.binding.projectId !== patch.binding.projectId || patch.binding.worktreeId !== null)) {
-    draft.environmentInitialized = patch.binding.worktreeId !== null;
+    draft.environmentInitialized = patch.environmentInitialized ?? (patch.binding.worktreeId !== null);
     draft.isolateInWorktree = false;
     draft.isolateBaseBranch = null;
   }

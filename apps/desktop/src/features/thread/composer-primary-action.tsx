@@ -44,6 +44,7 @@ export interface ComposerPrimaryActionProps {
   cancelHeld?: boolean;
   /** Optional custom tooltip/aria reason when `mode === "blocked"`. */
   blockedReason?: string | undefined;
+  onLocateBlocker?: () => void;
   /** Override platform modifier label (defaults to `⌘` on macOS, `Ctrl` otherwise). */
   modifierKey?: string | undefined;
   /** Explicit button type; defaults to `submit` for form-submission modes and `button` otherwise. */
@@ -85,6 +86,7 @@ export function ComposerPrimaryAction({
   manualResume = false,
   cancelHeld = false,
   blockedReason,
+  onLocateBlocker,
   modifierKey,
   type,
   onAction,
@@ -94,7 +96,7 @@ export function ComposerPrimaryAction({
   const suppressed = useContext(ConversationMotionSuppressed);
   const motionSuppressed = override ?? suppressed;
   const mod = modifierKey ?? defaultModifierKey();
-  const disabled = mode === "queued" || mode === "stop_cooldown" || mode === "blocked" || submitting;
+  const disabled = mode === "queued" || mode === "stop_cooldown" || (mode === "blocked" && !onLocateBlocker) || submitting;
   const resolvedType = type ?? (isSubmitMode(mode) ? "submit" : "button");
 
   const meta = (() => {
@@ -209,7 +211,7 @@ export function ComposerPrimaryAction({
       disabled={disabled}
       aria-label={meta.label}
       data-action-mode={mode}
-      onClick={resolvedType === "button" ? event => onAction?.(event.ctrlKey || event.metaKey) : undefined}
+      onClick={mode === "blocked" ? onLocateBlocker : resolvedType === "button" ? event => onAction?.(event.ctrlKey || event.metaKey) : undefined}
       className={cn(
         "size-8 rounded-full",
         (mode === "blocked" || mode === "stop_cooldown") && "bg-elevated text-muted",

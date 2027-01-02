@@ -55,10 +55,10 @@ export function PermissionMenu(props: Props) {
     reselectionRequired = false, effectiveMode, explicitSelected, ceilingMode, statusNote,
     footerNote, showSameSelectionHint = false,
   } = props;
-  if (props.policyState) return (
+  if (props.policyState === "pending") return (
     <ComposerControl disabled className={cn(trigger, triggerClassName)}>
       <Shield aria-hidden />
-      {t(props.policyState === "failed" ? "policyReadFailed" : "policyTitle")}
+      {t("policyTitle")}
     </ComposerControl>
   );
   const readonly = props.slots.find(slot => slot.id === props.selectedSlotId)?.readonly;
@@ -72,7 +72,8 @@ export function PermissionMenu(props: Props) {
   const isHighRisk = !missingParentEvidence && !needsModeChoice && isHighRiskRuntimeMode(effectiveForWarning) && allowed.includes(effectiveForWarning);
   const warning = missingParentEvidence || isHighRisk || needsModeChoice || unsupportedCurrent;
   const Icon = warning ? ShieldAlert : Shield;
-  const disabledMenu = missingParentEvidence || (props.permissionDisabled ?? props.contextDisabled) || !!readonly;
+  const permissionLocked = props.policyState === "failed" || (props.permissionDisabled ?? props.contextDisabled);
+  const disabledMenu = missingParentEvidence || permissionLocked || !!readonly;
   const radioValue = missingParentEvidence || needsModeChoice
     ? ""
     : followParentSelected
@@ -117,7 +118,7 @@ export function PermissionMenu(props: Props) {
               : `${prefix} · ${label(mode, true)}`;
   return (
     <Menu.Root>
-      <Menu.Trigger id={triggerId} aria-label={triggerAriaLabel} aria-labelledby={triggerAriaLabelledBy}
+      <Menu.Trigger data-composer-permission="" id={triggerId} aria-label={triggerAriaLabel} aria-labelledby={triggerAriaLabelledBy}
         disabled={props.sending} render={<ComposerControl className={cn(trigger, warning && "bg-amber/10 text-amber", triggerClassName)} />}>
         <span className="flex min-w-0 items-center gap-1.5">
           <Icon className="size-3.5 shrink-0" aria-hidden />
@@ -160,7 +161,7 @@ export function PermissionMenu(props: Props) {
             {ceilingMode && !sourceLines?.length && <p className={caption}>{t("policyCeilingNote", { mode: label(ceilingMode, true) })}</p>}
             {effectiveMode && !missingParentEvidence && <p className={caption}>{t("policyPlannedEffective", { mode: label(effectiveMode, true) })}</p>}
             {!missingParentEvidence && (!!allowed.length || allowFollowParent) && <Menu.RadioGroup value={radioValue} onValueChange={next => {
-              if (next === radioValue) return;
+              if (permissionLocked || next === radioValue) return;
               if (next === FOLLOW_PARENT_VALUE) {
                 if (!reselectionRequired && !followParentDisabled) onFollowParent?.();
                 return;
@@ -170,7 +171,7 @@ export function PermissionMenu(props: Props) {
               {allowFollowParent && (
                 <div className="mb-1 border-b border-hairline pb-1">
                   <Menu.RadioItem value={FOLLOW_PARENT_VALUE} closeOnClick
-                    disabled={reselectionRequired || followParentDisabled || !allowed.length || (props.permissionDisabled ?? props.contextDisabled)}
+                    disabled={reselectionRequired || followParentDisabled || !allowed.length || permissionLocked}
                     aria-description={followParentHint ?? t(reselectionRequired ? "policyFollowParentBlocked" : "policyFollowParentHint")}
                     className={cn("group flex min-h-8 items-center gap-2 rounded-md px-2 py-1.5 outline-none data-highlighted:bg-hover data-highlighted:ring-1 data-highlighted:ring-inset data-highlighted:ring-secondary data-disabled:not-aria-checked:opacity-50",
                       followParentSelected && !needsModeChoice && "bg-active")}>
