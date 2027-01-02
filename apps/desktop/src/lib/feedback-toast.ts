@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-type Notice = "copyUnavailable" | "externalFailed" | "revealFailed" | "directoryFailed";
+type Notice = "htmlOpenFailed" | "copyUnavailable" | "externalFailed" | "revealFailed" | "directoryFailed";
 interface Feedback {
   message: Notice;
   origin: Element | null;

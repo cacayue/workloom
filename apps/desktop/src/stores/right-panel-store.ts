@@ -20,6 +20,10 @@ export interface InspectorFileTab {
   readonly revealLine?: number | undefined;
 }
 
+export function isDesktopHtml(tab: Pick<InspectorFileTab, "format" | "staticPreview" | "sourceThreadId" | "originRunId">) {
+  return !!window.workloomDesktop && tab.format === "html" && !tab.staticPreview && !tab.sourceThreadId && !tab.originRunId;
+}
+
 interface InspectorMemberTab {
   readonly id: `member:${string}`;
   readonly kind: "member";
@@ -125,8 +129,9 @@ function tabReference(tab: InspectorTab): InspectorTab | undefined {
     case "file": {
       if (!tab.id.startsWith("file:") || typeof tab.path !== "string" || !tab.path) return;
       const { path, sourceThreadId, originRunId, originTabId, staticPreview, revealLine, viewMode } = tab;
+      const format = inferInspectorFileFormat(path);
       return { kind: tab.kind, id: tab.id, title, path, sourceThreadId, originRunId, originTabId,
-        staticPreview, revealLine, viewMode, format: inferInspectorFileFormat(path) };
+        staticPreview, revealLine, format, viewMode: isDesktopHtml({ ...tab, format }) ? "source" : viewMode };
     }
     case "member": {
       if (!tab.childThreadId || !tab.id.startsWith("member:")) return;
@@ -236,7 +241,7 @@ export const useRightPanelStore = create<Store>()(persist((set) => {
             staticPreview,
             title,
             format,
-            viewMode: format === "code" ? "source" : "preview",
+            viewMode: format === "code" || isDesktopHtml({ format, staticPreview, originRunId, sourceThreadId: isMemberSource ? sourceThreadId : undefined }) ? "source" : "preview",
             revealLine: line,
           }];
       return { open: true, activeTabId: id, tabs };

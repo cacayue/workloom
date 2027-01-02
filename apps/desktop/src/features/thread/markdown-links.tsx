@@ -3,7 +3,7 @@ import { createContext, type ReactNode } from "react";
 import { defaultUrlTransform } from "react-markdown";
 
 const defaults = {
-  open: undefined as ((path: string, threadId: string, line?: number) => void) | undefined,
+  open: undefined as ((path: string, threadId: string, line?: number, source?: boolean) => void) | undefined,
   openThread: undefined as ((id: string) => void) | undefined,
   threadKey: "__draft__",
   transform: defaultUrlTransform,
@@ -12,6 +12,7 @@ const defaults = {
 };
 
 export const MarkdownLinks = createContext<typeof defaults & {
+  canOpenHtml?: (threadId: string) => boolean;
   composerSource?: (id: string) => { title: string; name: string | undefined; sameProject: boolean } | undefined;
   binding?: (threadId: string) => Pick<ThreadSummary, "projectId" | "worktreeId"> | undefined;
   projectHint?: (threadId: string) => string | undefined;

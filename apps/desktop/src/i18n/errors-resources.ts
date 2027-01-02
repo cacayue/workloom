@@ -1,6 +1,7 @@
 export const errorsResources = {
   "zh-Hans": {
     copyUnavailable: "复制失败，请手动选择文字。",
+    htmlOpenFailed: "无法打开网页。请检查默认浏览器，或从源码页定位文件。",
     externalFailed: "无法打开链接。",
     revealFailed: "无法在文件管理器中显示此文件。",
     directoryFailed: "无法打开目录选择器。",
@@ -115,6 +116,7 @@ export const errorsResources = {
   },
   "en": {
     copyUnavailable: "Copy failed. Select the text manually.",
+    htmlOpenFailed: "Cannot open this page. Check your default browser or locate the file from Source.",
     externalFailed: "Could not open the link.",
     revealFailed: "Could not show this file in the file manager.",
     directoryFailed: "Could not open the folder picker.",

@@ -4,7 +4,7 @@ import { prepareReadingFonts } from "@/features/thread/reading-fonts";
 import { ConversationReadFeedback } from "@/features/thread/conversation-read-feedback";
 import { ThreadAccessRecheckError } from "@/features/thread/api";
 import { isThreadRevoked } from "@/features/thread/thread-failure";
-import { lazy, memo, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, memo, Suspense, type ReactNode, useContext, useCallback, useEffect, useRef, useState } from "react";
 import { DelayedFeedback } from "@/components/ui/delayed-feedback";
 import { closeVisibleRunReview, ReviewOutlet, RunReviewOutlet, type MemberOutlet } from "@/lib/review-slots";
 import { Weave } from "../ui/weave";
@@ -169,6 +169,11 @@ function useWorkbenchShortcuts({ openNew, toggleSidebar, toggleSurface, openThre
   }, [openNew, toggleSidebar, toggleSurface, openThread]);
 }
 
+function SnapshotLinks({ panelId, runId, children }: { panelId: string; runId: string; children: ReactNode }) {
+  const parent = useContext(MarkdownLinks);
+  return <MarkdownLinks.Provider value={{ ...parent, ...panelLinks(panelId, undefined, runId) }}>{children}</MarkdownLinks.Provider>;
+}
+
 export function WorkbenchShell() {
   useSettingsReadingSelection();
   const hostOffline = useHostStatus() === "offline";
@@ -255,6 +260,7 @@ export function WorkbenchShell() {
     seeded.current = true;
     useUiStore.getState().seedVisitedThreads(index.rows);
   }, [index.loading, index.error, index.rows]);
+  const fileLinks = panelLinks(threadKey, index.contexts[threadKey]?.path);
   const completedAt = activeThreadId ? index.contexts[activeThreadId]?.completedAt : null;
   useEffect(() => {
     if (activeThreadId && completedAt) useUiStore.getState().markThreadVisited(activeThreadId, completedAt);
@@ -440,7 +446,7 @@ export function WorkbenchShell() {
           if (updated) setNotice(current => current === n ? null : current);
         }} />
       <ReviewOutlet.Provider value={{ target: memberOutlet && { ...memberOutlet, threadKey }, attach, setMemberThread, rememberReportTrigger, focusReportTrigger }}>
-        <MarkdownLinks.Provider value={{ ...panelLinks(threadKey), threadKey, composerSource: id => {
+        <MarkdownLinks.Provider value={{ ...fileLinks, threadKey, composerSource: id => {
             const row = index.byId.get(id);
             if (!row) return;
             const name = row.projectId ? index.projectsById.get(row.projectId)?.name : t("freeReference");
@@ -486,7 +492,10 @@ export function WorkbenchShell() {
                     },
                     onForked: thread => { index.seedThreadIfAbsent(thread); openTab(`thread:${thread.id}`); } }} /></RememberModel.Provider></ThreadSettings.Provider></RunReviewOutlet.Provider>}
               </main>
-              <ThreadInspectorSurface runReviewTarget={setRunReviewTarget} binding={binding} resolveThread={id => index.byId.get(id)} threadsLoaded={!index.loading} Handle={ResizeHandle} renderMarkdown={(text, basePath, source) => <MessageMarkdown text={text} basePath={basePath} threadId={source} files={[]} />} renderStaticHtml={source => <Suspense fallback={<DelayedFeedback><output className="block p-4 text-xs text-secondary">{t("loading")}</output></DelayedFeedback>}><StaticHtmlPreview source={source} className="block h-full w-full border-0 bg-white" /></Suspense>} modal={surfaceModal && !memberOpen} overlayHeight={inspectorHeight} memberModal={surfaceModal && memberOpen} restoreFocus={restoreSurfaceFocus} threadKey={threadKey} />
+              <ThreadInspectorSurface runReviewTarget={setRunReviewTarget} binding={binding} resolveThread={id => index.byId.get(id)} threadsLoaded={!index.loading} Handle={ResizeHandle} onOpenHtml={fileLinks.openHtml} renderMarkdown={(text, basePath, source, runId) => {
+                const body = <MessageMarkdown text={text} basePath={basePath} threadId={source} files={[]} />;
+                return runId && window.workloomDesktop ? <SnapshotLinks panelId={threadKey} runId={runId}>{body}</SnapshotLinks> : body;
+              }} renderStaticHtml={source => <Suspense fallback={<DelayedFeedback><output className="block p-4 text-xs text-secondary">{t("loading")}</output></DelayedFeedback>}><StaticHtmlPreview source={source} className="block h-full w-full border-0 bg-white" /></Suspense>} modal={surfaceModal && !memberOpen} overlayHeight={inspectorHeight} memberModal={surfaceModal && memberOpen} restoreFocus={restoreSurfaceFocus} threadKey={threadKey} />
             </div>
           </div>
           <Suspense fallback={null}>

@@ -31,6 +31,7 @@ export type DesktopBridge = {
   measurements: boolean;
   flushDrafts: () => void;
   chooseDirectory: () => Promise<string | null>;
+  openHtml: (threadId: string, path: string) => Promise<void>;
   revealFile: (threadId: string, path: string) => Promise<void>;
   openExternal: (url: string) => Promise<void>;
   act: (action: WindowAction) => void;
