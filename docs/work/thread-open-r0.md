@@ -2,6 +2,7 @@
 milestone: M1.11
 feature: bugfix
 status: open
+ref: https://github.com/cacayue/workloom/issues/897
 ---
 
 # 线程打开 R0 分段测量
