@@ -80,7 +80,11 @@ Codex 首检只读取账号和模型，管理刷新仍查询额度并扫描用�
 
 已登录后才启动 `agy acp`。握手、模型或会话模式协商失败时，保留本次已核实的安装和登录状态，上次模型目录仅供查看。只有模型与 ACP 会话模式均确认可用时实例才为 `ready`。
 
-[会话](antigravity/runtime.ts)使用 checkout 的绝对路径；恢复只走 session/resume。历史读取和恢复均须先核对实例登记的原生 ID、线程和 checkout，未登记的旧会话保留但不自动续接，不开放只读执行。[启动](antigravity/profile.ts)统一用 `agy acp`。实例探测、创建、恢复和模型配置后均检查原生 `default` 模式；不按版本号授权，也不跳过原生审批。[客户端策略](antigravity/permission.ts)只接受 Host 生效的逐次审批与完全访问。完全访问对已知普通工具只自动选唯一的本次允许；未知类型、未验证的 MCP 身份、原生安全告警和非工具请求仍待确认，模式切换和畸形选项会拒绝。该裁决不改变 MCP 服务端授权。逐次审批不会自动允许带审批请求的写操作。合法 `interaction_` 单选继续走 `user_input`，不按工具批准。[回合](acp/turn.ts)负责请求身份、决定、取消和终态，[原生观察](antigravity/outcome.ts)只检查本轮起点以后的步骤。上下文通知不计入 Attempt。
+[会话](antigravity/runtime.ts)使用 checkout 的绝对路径；恢复只走 session/resume。历史读取和恢复均须先核对实例登记的原生 ID、线程和 checkout，未登记的旧会话保留但不自动续接，不开放只读执行。[启动](antigravity/profile.ts)统一用 `agy acp`。实例探测、创建、恢复和模型配置后均检查原生 `default` 模式；不按版本号授权，也不跳过原生审批。
+
+[客户端策略](antigravity/permission.ts)在完全访问下，对普通工具（包括类别为 `other` 或 `null` 的工具）和已验证挂载的 Workloom MCP 工具自动选择唯一有效的 `allow_once`。缺少该选项、选项重复或 ID 无效时拒绝。未验证的 MCP 身份、原生安全告警和非工具请求不自动批准。父级上限、受限模式、模式切换和畸形提问的拒绝规则保持有效。逐次审批不自动批准工具请求；客户端裁决不改变 MCP 服务端授权。
+
+合法 `interaction_` 单选继续走 `user_input`，不按工具批准。[回合](acp/turn.ts)负责请求身份、决定、取消和终态，[原生观察](antigravity/outcome.ts)只检查本轮起点以后的步骤。上下文通知不计入 Attempt。
 
 [协议客户端](acp/protocol/client.ts)取自 T3 66cc44d75b 的 packages/effect-acp，保留 [MIT 许可](acp/protocol/LICENSE)。生成文件来自同版本，按客户端依赖裁去未使用的导出和声明。升级时按[迁移清单](../../../../docs/plans/2026-12-12-m1.6-antigravity-acp-driver/analysis.md)重新对照 v1/v2 解码、进程退出和审批响应。
 
