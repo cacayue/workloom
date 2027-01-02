@@ -2,6 +2,7 @@
 milestone: M1.11
 feature: foundation
 status: open
+ref: https://github.com/cacayue/workloom/issues/902
 ---
 
 # [Docs] 输入框与对话流图片展示统一规划
