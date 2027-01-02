@@ -70,7 +70,8 @@ export interface ThreadInput extends SendDraft {
   pendingCommand?: FollowUpCommand;
   // Local only. Absence on pre-upgrade drafts is not an unbound thread.
   pendingBinding?: Pick<ThreadSummary, "projectId" | "worktreeId">;
-  acceptedInput?: { id: string; prompt: string; attachmentNames: string[] };
+  // Older saved drafts have names only. Keep them readable until the snapshot takes over.
+  acceptedInput?: { id: string; prompt: string; attachmentNames: string[]; attachments?: readonly AttachmentRef[] };
   acceptedRun?: string;
   pendingMessage?: {
     inputId?: string;
@@ -349,6 +350,10 @@ export function clearDeletedCrewMix(crewId: string) {
   });
 }
 
+function acceptedInput(id: string, { prompt, attachments = [] }: { prompt: string; attachments?: readonly AttachmentRef[] }) {
+  return { id, prompt, attachments, attachmentNames: attachments.map(file => file.name) };
+}
+
 function settleThreadInput(draft: ThreadInput, snapshot: ThreadSnapshotWithHistory, terminalRunId?: string): ThreadInput {
   const accepted = draft.acceptedInput;
   if (accepted && (snapshot.inputs?.some(item => item.id === accepted.id) || snapshot.runs.some(run => run.inputId === accepted.id))) {
@@ -484,7 +489,7 @@ export function commitAcceptedSend(id: string, receipt: {
     if (!command || command.commandId !== receipt.commandId) return state;
     const next = clearAcceptedDraft(input);
     if (receipt.runId === null && normalizeDeliveryMode(receipt.deliveryMode) === "auto") {
-      next.acceptedInput = { id: receipt.inputId, prompt: command.prompt, attachmentNames: command.attachments.map(file => file.name) };
+      next.acceptedInput = acceptedInput(receipt.inputId, command);
     }
     if (normalizeDeliveryMode(receipt.deliveryMode) === "auto" && receipt.runId !== null) {
       next.pendingMessage = {
@@ -629,9 +634,7 @@ async function completePromotion(id: string, pending: LaunchThreadBody, receipt:
       ...input,
       ...(presetBaseline !== undefined && { presetBaseline }),
       ...(selection && { selection }),
-      ...(!receipt.runId && { acceptedInput: {
-        id: receipt.inputId, prompt: pending.prompt, attachmentNames: (pending.attachments ?? []).map(file => file.name),
-      } }),
+      ...(!receipt.runId && { acceptedInput: acceptedInput(receipt.inputId, pending) }),
       ...(receipt.runId && {
         pendingMessage: {
           inputId: receipt.inputId,

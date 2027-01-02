@@ -3,6 +3,7 @@
 当前工作从[里程碑与 Feature](../milestones/)和[本地工作项](../work/)接手。运行 `pnpm pm:status` 查看进度。验收标准、执行步骤和证据随工作项保存，不按状态移动文件。
 
 ## 当前计划
+- [输入框与对话流图片展示统一方案](2027-01-02-image-preview/PLAN.md) · [规划工作项](../work/image-preview-plan.md)
 - [添加项目与输入候选 · V1](2027-01-01-palette/PLAN.md) · [设计工作项](../work/palette-design.md)
 - [子代理会话读取链路精简 · V2](2027-01-01-member-reading/PLAN.md) · [独立验收](2027-01-01-member-reading/PLAN.md#独立验收) · [规划工作项](../work/member-reading-plan.md)
 - [对话选文引用与批注 · 方案 A](2027-01-01-selection-citation/PLAN.md) · [P0 先清理旧引用](2027-01-01-selection-citation/PLAN.md#p0-先清理旧引用) · [规划工作项](../work/selection-citation-plan.md)

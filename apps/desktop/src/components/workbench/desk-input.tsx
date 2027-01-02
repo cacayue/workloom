@@ -10,7 +10,7 @@ import {
   AttachmentTray,
   type TrayItem,
 } from "@/features/thread/attachment-tray";
-import type { TiptapComposerProps } from "@/features/thread/tiptap-composer";
+import type { ComposerFocusHandle, TiptapComposerProps } from "@/features/thread/tiptap-composer";
 import { appendExecutionMentionChips } from "@/features/thread/composer-ergonomics";
 import { defaultSlashCommands } from "@/features/thread/composer-trigger";
 import type { CrewMixSelection } from "@/features/thread/draft-store";
@@ -133,6 +133,7 @@ export function DeskInput({
     selectedPresetIds: [],
   });
   const [main, setMain] = useState<string | null>(null);
+  const editorRef = useRef<ComposerFocusHandle>(null);
   const chooser = useRef<HTMLInputElement>(null);
   const [filesInDraft, add] = useState<TrayItem[]>([]),
     [drag, dragging] = useState(false);
@@ -234,6 +235,7 @@ export function DeskInput({
       <UnifiedComposer
         key={editingQueue ? "edit" : "draft"}
         editor={{
+          editorRef,
           inputId: active ? "message-input" : "inactive-" + id,
           value: draft.text,
           initialText: draft.text,
@@ -294,6 +296,7 @@ export function DeskInput({
           }),
           attachmentTray: (attachments.length > 0 || drag) && (
             <AttachmentTray
+              focusEditor={() => editorRef.current?.focus()}
               items={attachments}
               dragging={drag}
               onRemove={(key) => add(filesInDraft.filter((f) => f.id !== key))}

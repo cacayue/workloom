@@ -10,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import type {
+  AttachmentRef,
   ContinuationMeta,
   ErrorInfo,
   InputSourceKind,
@@ -17,6 +18,8 @@ import type {
   QueuePauseReason,
   QueueState,
 } from "@workloom/contracts";
+import { previewAttachment } from "./attachment-client";
+import { AttachmentPreview } from "./attachment-preview";
 import { Badge, StatusDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -38,7 +41,7 @@ export interface QueueTrayItem {
   readonly lastPreflightError?: ErrorInfo | null;
   /** Optional lightweight labels describing model/option/policy overrides for this queued item. */
   readonly configDiffLabels?: readonly string[];
-  /** Optional attachment count for this queued item. */
+  readonly attachments?: readonly AttachmentRef[];
   readonly attachmentCount?: number;
 }
 
@@ -264,6 +267,8 @@ export function QueueTray({
             const isFirst = index === 0;
             const isLast = index === items.length - 1;
             const fragments = resolveExactPromptFragments(item, item.prompt);
+            const attachmentCount = item.attachments?.length ?? item.attachmentCount ?? 0;
+            const preview = item.attachments?.some(file => file.kind === "image") ? item.attachments : undefined;
             const displayPrompt = fragments ? formatPromptFragmentsText(fragments) : item.prompt;
             const visibleDiffs = item.configDiffLabels?.slice(0, 2) ?? [];
             const extraDiffCount = Math.max(0, (item.configDiffLabels?.length ?? 0) - visibleDiffs.length);
@@ -323,13 +328,13 @@ export function QueueTray({
                   <span className={cn("min-w-0 flex-1 text-primary", wrapPromptOnMobile ? "max-sm:[overflow-wrap:anywhere] sm:truncate" : "truncate")} title={displayPrompt}>
                     {displayPrompt}
                   </span>
-                  {item.attachmentCount != null && item.attachmentCount > 0 && (
+                  {attachmentCount > 0 && !preview && (
                     <span
-                      className="hidden shrink-0 items-center gap-0.5 font-mono-code text-[11px] text-secondary sm:inline-flex"
-                      title={t("queueAttachments", { count: item.attachmentCount })}
+                      className="inline-flex shrink-0 items-center gap-0.5 font-mono-code text-[11px] text-secondary"
+                      title={t("queueAttachments", { count: attachmentCount })}
                     >
                       <Paperclip className="size-3" aria-hidden="true" />
-                      {item.attachmentCount}
+                      {attachmentCount}
                     </span>
                   )}
                   {visibleDiffs.length > 0 && (
@@ -398,6 +403,11 @@ export function QueueTray({
                   </ActionIconButton>
                   </>}
                 </div>
+                {preview && (
+                  <div className="flex w-full flex-wrap items-start justify-end gap-2">
+                    {preview.map(file => <AttachmentPreview key={file.id} item={previewAttachment(file)} scene="composer" />)}
+                  </div>
+                )}
               </li>
             );
           })}

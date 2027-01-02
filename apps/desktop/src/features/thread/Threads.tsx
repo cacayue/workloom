@@ -288,7 +288,7 @@ const ConversationBody = memo(function ConversationBody({ tasks, managesDecision
   const tray = thread && <>
     {failedHead && (
       <div className="mb-2 space-y-1.5" data-admission-state="not_executed">
-        <AdmissionBubble prompt={failedHead.prompt} attachmentNames={failedHead.attachments.map(file => file.name)} />
+        <AdmissionBubble prompt={failedHead.prompt} attachments={failedHead.attachments} />
         <div className="ml-auto max-w-[96%] space-y-2 rounded-lg border border-danger/30 bg-surface px-3 py-2.5 text-meta sm:max-w-[82%]">
           <div role="alert" className="text-danger [overflow-wrap:anywhere]">
             {t("laStateNotExecuted")} · {formatPreflightError(failedHead.lastPreflightError!, tErr) ?? tErr("codeClientHttp")}
@@ -461,7 +461,7 @@ const ConversationBody = memo(function ConversationBody({ tasks, managesDecision
         active={Boolean(localDraft)}
         launchMessage={localDraft?.pending && (
               <div className="mb-2 max-h-[30vh] overflow-auto" data-admission-state={saving ? "saving" : "unknown_outcome"}>
-                <AdmissionBubble prompt={localDraft.pending.prompt} attachmentNames={(localDraft.pending.attachments ?? []).map(file => file.name)} />
+                <AdmissionBubble prompt={localDraft.pending.prompt} attachments={localDraft.pending.attachments} />
               </div>
             )}
         continuityId={localDraft ? localDraft.reservedThreadId : id}
@@ -497,7 +497,7 @@ const ConversationBody = memo(function ConversationBody({ tasks, managesDecision
           <>
             {waiting && (
               <div className="mb-2 max-h-[30vh] overflow-auto" data-admission-state="saved_waiting">
-                <AdmissionBubble prompt={waiting.prompt} attachmentNames={waiting.attachmentNames} />
+                <AdmissionBubble prompt={waiting.prompt} attachments={waiting.attachments} attachmentNames={waiting.attachmentNames} />
                 <output className="block text-right text-meta text-secondary">{t("laStateSavedWaiting")}</output>
               </div>
             )}

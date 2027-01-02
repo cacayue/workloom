@@ -8,7 +8,7 @@ import {
   parseAcceptSendResult,
   type AdmissionRecord,
 } from "./admission-status";
-import { LaunchAdmissionView } from "./launch-admission-view";
+import { AdmissionBubble, LaunchAdmissionView } from "./launch-admission-view";
 import type { QueueTrayItem } from "./queue-tray";
 import type { ComposerSubmission } from "./tiptap-composer";
 
@@ -735,4 +735,31 @@ export const CancelledAndSuperseded: Story = {
     withPausedQueue: false,
     defaultExpandedDetails: false,
   },
+};
+
+function AttachmentHandoff() {
+  const { t } = useTranslation("workbench");
+  const image = {
+    id: "stack.png", kind: "image", name: "image.png",
+    mimeType: "image/png", sizeBytes: 295512, sha256: "0".repeat(64),
+  } as const;
+  return <div className="mx-auto grid max-w-2xl gap-5 p-4 text-body">
+    <section>
+      <h2 className="text-secondary">{t("laStateSavedWaiting")}</h2>
+      <AdmissionBubble prompt="" attachments={[image]} />
+    </section>
+    <section>
+      <h2 className="text-secondary">{t("laStateNotExecuted")}</h2>
+      <AdmissionBubble prompt="" attachments={[image]} />
+    </section>
+    <section>
+      <h2 className="text-secondary">{t("laStateSavedWaiting")} · {t("laActionReopen")}</h2>
+      <AdmissionBubble prompt="" attachmentNames={[image.name, image.name]} />
+    </section>
+  </div>;
+}
+
+export const AttachmentTransition: Story = {
+  args: LifecycleSandbox.args,
+  render: () => <AttachmentHandoff />,
 };
