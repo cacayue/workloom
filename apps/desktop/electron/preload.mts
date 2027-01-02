@@ -12,6 +12,7 @@ if (process.isMainFrame && location.origin === "workloom://app" && location.path
     measurements: process.argv.includes("--a2-measurements"),
     flushDrafts: () => ipcRenderer.send("desktop:flush-drafts"),
     chooseDirectory: () => ipcRenderer.invoke("desktop:choose-directory"),
+    openHtml: (id, path) => ipcRenderer.invoke("desktop:open-html", id, path),
     revealFile: (id, path) => ipcRenderer.invoke("desktop:reveal", id, path),
     openExternal: url => ipcRenderer.invoke("desktop:open-external", url),
     act: action => ipcRenderer.send("desktop:act", action),

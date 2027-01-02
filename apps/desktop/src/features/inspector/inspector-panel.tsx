@@ -1,3 +1,4 @@
+import { isDesktopHtml } from "@/stores/right-panel-store";
 import { notifyFailure } from "@/lib/feedback-toast";
 import { useCopiedValue } from "@/lib/use-copied-value";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
@@ -61,6 +62,7 @@ export interface InspectorPanelProps {
   readonly onChangeViewMode: (tabId: string, mode: InspectorFileViewMode) => void;
   readonly onBackToSource?: (() => void) | undefined;
   readonly onRetryFile?: ((path: string) => void) | undefined;
+  readonly onOpenHtml?: ((path: string) => void) | undefined;
   readonly onReloadFile?: ((path: string) => void) | undefined;
   readonly onCopyPath?: ((path: string) => void) | undefined;
   readonly onRevealFile?: ((path: string) => void) | undefined;
@@ -97,6 +99,7 @@ export function InspectorPanel({
   onChangeViewMode,
   onBackToSource,
   onRetryFile,
+  onOpenHtml,
   onReloadFile,
   onCopyPath,
   onRevealFile,
@@ -259,7 +262,7 @@ export function InspectorPanel({
                   {t("inspectorBackToSource")}
                 </Button>
               )}
-              {supportsPreviewToggle(activeFile.format) && (
+              {supportsPreviewToggle(activeFile.format) && !isDesktopHtml(activeFile) && (
                 <fieldset
                   aria-label={t("inspectorToggleViewGroup")}
                   className="inline-flex items-center rounded-sm border border-hairline bg-canvas p-0.5"
@@ -295,6 +298,13 @@ export function InspectorPanel({
                 </fieldset>
               )}
 
+              {onOpenHtml && isDesktopHtml(activeFile) && (
+                <Tooltip content={t("inspectorOpenHtml")} side="bottom">
+                  <Button size="iconSm" aria-label={t("inspectorOpenHtml")} onClick={() => onOpenHtml(activeFile.path)}>
+                    <Globe aria-hidden="true" className="size-3.5" />
+                  </Button>
+                </Tooltip>
+              )}
               {onReloadFile && activeFile.format === "html" && activeFile.viewMode === "preview" && !activeFile.staticPreview && !activeFile.originRunId && !activeFile.sourceThreadId && !activeFilePayload?.snapshotRunId && (
                 <Tooltip content={t("inspectorRefreshPage")} side="bottom">
                   <Button
@@ -307,7 +317,7 @@ export function InspectorPanel({
                 </Tooltip>
               )}
 
-              {onRevealFile && !activeFile.originRunId && activeFilePayload?.status === "ready" && <Tooltip content={t("inspectorReveal")} side="bottom">
+              {onRevealFile && !activeFile.originRunId && (activeFilePayload?.status === "ready" || (onOpenHtml && isDesktopHtml(activeFile))) && <Tooltip content={t("inspectorReveal")} side="bottom">
                 <Button size="iconSm" aria-label={t("inspectorReveal")} onClick={async () => {
                   try { await onRevealFile(activeFile.path); } catch { notifyFailure("revealFailed"); }
                 }}>

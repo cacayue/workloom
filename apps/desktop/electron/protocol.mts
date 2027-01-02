@@ -1,4 +1,4 @@
-import { app, net, protocol } from "electron";
+import { net, protocol } from "electron";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -16,9 +16,8 @@ async function forward(request: Request, url: URL, current: () => Connection | u
   initial: Promise<void>) {
   const from = request.headers.get("origin");
   const site = request.headers.get("sec-fetch-site");
-  const previewAsset = request.method === "GET" && /^\/api\/workspace-preview\/[A-Za-z0-9_-]{32,}\//.test(url.pathname);
-  if (!previewAsset && ((from !== null && from !== origin) || (site && site !== "same-origin"))) return new Response(null, { status: 403 });
-  if (previewAsset && from !== null && from !== "null" && from !== origin) return new Response(null, { status: 403 });
+  if (url.pathname.startsWith("/api/workspace-preview/") || (from !== null && from !== origin) ||
+      (site && site !== "same-origin")) return new Response(null, { status: 403 });
   // The local renderer can start before the verified Host. Only reads may wait for it.
   if (!current() && (request.method === "GET" || request.method === "HEAD")) await initial;
   const host = current();
@@ -28,12 +27,6 @@ async function forward(request: Request, url: URL, current: () => Connection | u
     const value = request.headers.get(name);
     if (value !== null) headers.set(name, value);
   }
-  // Chromium omits Fetch Metadata on custom schemes; frame navigations request HTML.
-  if (previewAsset && request.headers.get("accept")?.startsWith("text/html")) {
-    headers.set("sec-fetch-dest", "iframe");
-    headers.set("accept-language", app.getLocale());
-  }
-  if (previewAsset && from === "null") headers.set("origin", "null");
   const init: RequestInit & { duplex: "half" } = {
     method: request.method, headers, body: request.body, duplex: "half", redirect: "error",
     signal: AbortSignal.any([request.signal, host.signal]),

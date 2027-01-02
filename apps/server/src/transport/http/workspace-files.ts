@@ -155,12 +155,11 @@ function decodePreviewPath(encoded: string): string | null {
   return decoded.join("/");
 }
 
-function buildPreviewDocumentCsp(token: string, desktop: boolean): string {
+function buildPreviewDocumentCsp(token: string): string {
   const prefix = `/api/workspace-preview/${token}/`;
   const sources = [
     `http://127.0.0.1:*${prefix}`,
     `http://localhost:*${prefix}`,
-    ...(desktop ? [`workloom://app${prefix}`] : []),
   ].join(" ");
   return [
     "sandbox allow-scripts",
@@ -199,7 +198,6 @@ export async function serveWorkspacePreview(
   res: ServerResponse,
   previews: WorkspacePreviewRegistry,
   workspaceRoot: (id: string, root: string) => Promise<string | undefined>,
-  desktop = false,
 ) {
   const pathname = req.url?.split("?")[0] ?? "";
   const match = req.method === "GET" && /^\/api\/workspace-preview\/([A-Za-z0-9_-]{32,})\/(.+)$/.exec(pathname);
@@ -210,7 +208,7 @@ export async function serveWorkspacePreview(
     return true;
   };
   const rawOrigin = req.headers.origin;
-  const allowedOrigin = rawOrigin === undefined || rawOrigin === "null" || isLoopbackOrigin(rawOrigin) || (desktop && rawOrigin === "workloom://app");
+  const allowedOrigin = rawOrigin === undefined || rawOrigin === "null" || isLoopbackOrigin(rawOrigin);
   if (!allowedOrigin) return send(403, { code: "OUT_OF_SCOPE", message: "拒绝跨站访问工作区预览" });
 
   const token = match[1]!;
@@ -247,7 +245,7 @@ export async function serveWorkspacePreview(
         headers["Vary"] = "Origin";
       }
       if (ext === ".html" || ext === ".htm") {
-        headers["Content-Security-Policy"] = buildPreviewDocumentCsp(token, desktop);
+        headers["Content-Security-Policy"] = buildPreviewDocumentCsp(token);
       } else if (ext === ".svg") {
         headers["Content-Security-Policy"] = "sandbox; default-src 'none'; style-src 'unsafe-inline'";
       }
@@ -345,7 +343,7 @@ export async function serveWorkspaceFile(
       const data = Buffer.concat(chunks);
       if (data.subarray(0, 8192).includes(0)) return send(415, { code: "BINARY", message: "文件包含二进制内容" });
       const mimeType = types[extname(file.path).toLowerCase()] ?? "text/plain";
-      const previewUrl = mimeType === "text/html" && previews
+      const previewUrl = !desktop && mimeType === "text/html" && previews
         ? `/api/workspace-preview/${previews.issue(threadId, root)}/${encodePreviewPath(file.path)}?v=${Math.trunc(file.info.mtimeMs)}-${file.info.size}`
         : undefined;
       return send(200, { path: file.path, content: data.toString("utf8"), sizeBytes, mimeType, ...(previewUrl && { previewUrl }) });

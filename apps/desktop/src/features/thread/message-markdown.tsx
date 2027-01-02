@@ -118,7 +118,7 @@ const components: Components = {
   code: function InlineCode({ children }) {
     const links = useContext(MarkdownLinks);
     const { files, threadId } = useContext(BodyContext);
-    return typeof children === "string" ? <InlineFileChip raw={children} files={files} {...(links.open && { onOpen: (path: string, line?: number) => links.open?.(path, threadId || links.threadKey, line) })} /> : <code>{children}</code>;
+    return typeof children === "string" ? <InlineFileChip raw={children} files={files} allowSource={!!links.canOpenHtml?.(threadId || links.threadKey)} {...(links.open && { onOpen: (path: string, line?: number, source?: boolean) => links.open?.(path, threadId || links.threadKey, line, source) })} /> : <code>{children}</code>;
   },
   h1: "h2", h2: "h3", h3: "h4", h4: "h5", h5: "h6",
 };
@@ -361,7 +361,7 @@ function RecordedMarkdownInline({ parts, threadId, files, reveal, citationKey }:
       code: function RecordedInlineCode({ children }) {
         if (typeof children !== "string") return <code>{restoreNodes(children)}</code>;
         const clean = restoreText(children);
-        return <InlineFileChip raw={clean} files={files} {...(links.open && { onOpen: (path: string, line?: number) => links.open?.(path, threadId || links.threadKey, line) })} />;
+        return <InlineFileChip raw={clean} files={files} allowSource={!!links.canOpenHtml?.(threadId || links.threadKey)} {...(links.open && { onOpen: (path: string, line?: number, source?: boolean) => links.open?.(path, threadId || links.threadKey, line, source) })} />;
       },
       pre: function RecordedFence({ node, children }) {
         const code = node?.children[0];

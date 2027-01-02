@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
 import { MessageDialog } from "@/components/ui/action-dialogs";
 import { ReferenceIcon, fileReferenceClass, fileReferenceIcon, referenceClass } from "@/components/ui/inline-reference";
 import { cn } from "@/lib/cn";
@@ -11,11 +12,12 @@ export interface FileLinkChipProps {
   readonly line?: number;
   readonly active?: boolean;
   readonly memberSourceThreadId?: string | undefined;
+  readonly onSource?: (() => void) | undefined;
   readonly onOpen: (path: string, line?: number) => void | Promise<void>;
   readonly className?: string;
 }
 
-export function FileLinkChip({ label, path, line, active, memberSourceThreadId, onOpen, className }: FileLinkChipProps) {
+export function FileLinkChip({ label, path, line, active, memberSourceThreadId, onSource, onOpen, className }: FileLinkChipProps) {
   const { t } = useTranslation("workbench");
   const [failed, fail] = useState<string>();
   const format = inferInspectorFileFormat(path);
@@ -45,6 +47,7 @@ export function FileLinkChip({ label, path, line, active, memberSourceThreadId, 
         <span className="shrink-0 font-mono text-[11px] text-muted tabular-nums">:{line}</span>
       )}
     </button>
+    {onSource && <Button size="xs" data-file-link="" onClick={onSource}>{t("inspectorSource")}</Button>}
     <MessageDialog open={failed === fullLocation} title={t("inspectorDownload")} description={t("inspectorDownloadFailed")}
       closeLabel={t("outcomeClose")} onClose={() => fail(undefined)} />
     </>

@@ -69,6 +69,7 @@ export function ThreadInspectorSurface({
   restoreFocus,
   runReviewTarget,
   Handle,
+  onOpenHtml,
   renderMarkdown,
   renderStaticHtml,
 }: {
@@ -82,7 +83,8 @@ export function ThreadInspectorSurface({
   restoreFocus: () => void;
   runReviewTarget?: ((node: HTMLDivElement | null) => void) | undefined;
   Handle: ComponentType;
-  renderMarkdown: (content: string, path: string, sourceThread: string) => ReactNode;
+  onOpenHtml: (path: string) => void;
+  renderMarkdown: (content: string, path: string, sourceThread: string, runId?: string) => ReactNode;
   renderStaticHtml?: (source: string) => ReactNode;
 }) {
   const { t } = useTranslation("workbench");
@@ -132,6 +134,7 @@ export function ThreadInspectorSurface({
     tab?.kind === "file" && (tab.staticPreview || tab.originRunId || tab.sourceThreadId || content.snapshotRunId),
   );
   const isActiveHtmlPreview =
+    !window.workloomDesktop &&
     panel.open &&
     tab?.kind === "file" &&
     tab.format === "html" &&
@@ -431,6 +434,7 @@ export function ThreadInspectorSurface({
         if (memberVisitKey && !sourceBinding) void memberAccess.refetch();
         else void retry();
       }}
+      onOpenHtml={sourceBinding && !isStaticHtmlTab ? onOpenHtml : undefined}
       onReloadFile={sourceBinding && !isStaticHtmlTab ? handleReloadFile : undefined}
       onCopyPath={value => navigator.clipboard.writeText(value)}
       onRevealFile={window.workloomDesktop && threadKey !== "__draft__" && !originRunId
@@ -443,7 +447,7 @@ export function ThreadInspectorSurface({
       onCloseTab={id => closeTabWithReturn(id)}
       onSelectTab={id => actions.selectTab(threadKey, id)}
       onChangeViewMode={(id, mode) => actions.setFileViewMode(threadKey, id, mode)}
-      renderMarkdown={(text, file) => renderMarkdown(text, file, sourceThread)}
+      renderMarkdown={(text, file) => renderMarkdown(text, file, sourceThread, originRunId)}
       renderStaticHtml={renderStaticHtml}
       livePreviews={livePreviews}
       activePreviewVisible={activePreviewVisible}

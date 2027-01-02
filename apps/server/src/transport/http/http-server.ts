@@ -125,7 +125,7 @@ export const createHttpTransportServer = ({ queryRunDetails, mcp, measurement, d
               res.writeHead(204).end();
               return;
             }
-            if (await serveWorkspacePreview(req, res, previews, (id, root) => runtimeResponse(() => host.workspaceImageRoot(id, root)), session !== undefined)) return;
+            if (session === undefined && await serveWorkspacePreview(req, res, previews, (id, root) => runtimeResponse(() => host.workspaceImageRoot(id, root)))) return;
             guardLocalFilesystemRead(req);
             const privateReads = /^\/api\/threads\/[^/]+\/(?:history-import|jobs)(?:\?|$)/.test(req.url ?? "") || ["/api/run-details/query", "/api/run-details/insights", "/api/usage", "/api/usage/trace"].includes(req.url?.split("?")[0] ?? "");
             // An MCP credential never authenticates a local-user request.
