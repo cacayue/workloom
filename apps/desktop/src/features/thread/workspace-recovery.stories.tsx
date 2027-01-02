@@ -8,7 +8,7 @@ import { ConversationInsightPanel, type InsightView } from "./conversation-insig
 import { projectRunReview } from "./run-review-model";
 import { TiptapComposer, type ComposerFocusHandle } from "./tiptap-composer";
 import { useConversationInsights } from "./use-conversation-insights";
-import { WorkspaceRecovery, type RecoveryTarget } from "./workspace-recovery";
+import { WorkspacePicker, type RecoveryTarget } from "./workspace-picker";
 
 const workspaces = projectsContract.list["~orpc"].outputSchema!.parse([
   { id: "docs", name: "Workloom", status: "active", workspaceRoot: "/work/loom", repositoryIdentity: "/work/loom/.git" },
@@ -18,7 +18,14 @@ const targets: RecoveryTarget[] = workspaces.map(project => ({
   id: project.id, project: project.name, branch: project.repositoryIdentity ? "main" : null, path: project.workspaceRoot,
 }));
 
-function Candidate({ unknown = false, noTargets = false, bindingFailed = false }: { unknown?: boolean; noTargets?: boolean; bindingFailed?: boolean }) {
+const branches = ["fix/issue-907-composer-inline-recovery", "wl/20270102-96c9bd", "fix/issue-904-composer-instant-start",
+  "feat/issue-911-thread-close-jobs", "feat/issue-575-schedule-host", "main", "main", "release", "docs", "review", "dev"];
+const checkouts = projectsContract.list["~orpc"].outputSchema!.parse(branches.map((_, index) => ({
+  id: String(index), name: "MyAgent", status: "active", workspaceRoot: "/work/checkouts/MyAgent/tree-" + index,
+  repositoryIdentity: "/work/MyAgent/.git",
+}))).map((project, index) => ({ id: project.id, project: project.name, branch: branches[index]!, path: project.workspaceRoot }));
+
+function Candidate({ longList = false, loading = false, unknown = false, noTargets = false, bindingFailed = false }: { longList?: boolean; loading?: boolean; unknown?: boolean; noTargets?: boolean; bindingFailed?: boolean }) {
   const [draft, setDraft] = useState("继续补充导出说明，先检查相关文件。");
   const [target, setTarget] = useState<RecoveryTarget>();
   const [error, setError] = useState<string>();
@@ -50,7 +57,8 @@ function Candidate({ unknown = false, noTargets = false, bindingFailed = false }
             : <Button size="xs" variant="outline" onClick={() => unknown ? setReceipt(true) : setOpen(true)}>
               {unknown ? "核对回执" : "选择工作区"}
             </Button>}
-          <WorkspaceRecovery open={open} onOpenChange={setOpen} targets={noTargets ? [] : targets} pending={false} error={error}
+          <WorkspacePicker open={open} onOpenChange={setOpen} targetsLoading={loading}
+            targets={noTargets || loading ? [] : longList ? checkouts : targets} pending={false} error={error}
               onConfirm={async next => {
                 if (bindingFailed) { setError("目标工作区已不可用，草稿已保留。"); return false; }
                 setTarget(next);
@@ -93,3 +101,5 @@ export const MissingWorktree: Story = {};
 export const UnconfirmedSend: Story = { args: { unknown: true } };
 export const NoWorkspace: Story = { args: { noTargets: true } };
 export const BindingFailed: Story = { args: { bindingFailed: true } };
+export const LongList: Story = { args: { longList: true } };
+export const Loading: Story = { args: { loading: true } };
