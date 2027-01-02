@@ -17,6 +17,7 @@ import type { ComposerTriggerMatch } from "./composer-trigger";
 export interface ComposerKeydownBridge {
   trigger: ComposerTriggerMatch | null;
   dismissTrigger: () => boolean;
+  exactCommand?: boolean;
   captureSelection: boolean;
   move: (step: -1 | 1) => void;
   choose: (() => void) | undefined;
@@ -415,7 +416,10 @@ export function handleComposerKeyDown(view: EditorView, event: KeyboardEvent, br
       }
       if ((event.key === "Enter" && !event.shiftKey && !event.altKey) || (event.key === "Tab" && !event.shiftKey)) {
         event.preventDefault();
-        if (!event.repeat) bridge.choose?.();
+        if (!event.repeat) {
+          if (event.key === "Enter" && bridge.exactCommand) bridge.submit(event.ctrlKey || event.metaKey);
+          else bridge.choose?.();
+        }
         return true;
       }
     }

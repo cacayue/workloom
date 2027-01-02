@@ -73,6 +73,7 @@ export function useConversationController({ model, actions, stream }: {
     providers: readonly ServerProvider[];
     providersLoading: boolean;
     retryProviders?: () => void;
+    retrySettings?: () => void;
   };
   actions: {
     onThreadChange: (thread: ThreadSummary) => void;
@@ -159,7 +160,7 @@ export function useConversationController({ model, actions, stream }: {
   const inherited = snapshot && branchDefaults(snapshot);
   const settings = useThreadSettings();
   const rememberedMode = useDraftStore(state => state.lastRuntimeMode);
-  const defaultBaseSelection = selectDefaultModel(providers, settings, binding?.projectId);
+  const defaultBaseSelection = localDraft && !settings ? undefined : selectDefaultModel(providers, settings, binding?.projectId);
   const defaultBaseMode = (binding?.projectId && settings?.projectOverrides[binding.projectId]?.defaultRuntimeMode) || settings?.defaultRuntimeMode || rememberedMode;
   const presetBaseline = (localDraft ?? draft).presetBaseline;
   const hasPresetBaseline = localDraft ? Boolean(localDraft.mainPresetId) : presetBaseline !== undefined;
@@ -183,7 +184,7 @@ export function useConversationController({ model, actions, stream }: {
   // A promoted summary admits this thread, but carries no execution policy yet.
   const awaitingThread = !localDraft && (!snapshot || stream.seeded);
   const policyFailed = (!localDraft && error) || (binding?.worktreeId && slotsRead.isError);
-  const policyPending = awaitingThread || (binding?.worktreeId && !slotsRead.isSuccess);
+  const policyPending = (localDraft && !settings && !frozen) || awaitingThread || (binding?.worktreeId && !slotsRead.isSuccess);
   const policyState = policyFailed ? "failed" as const : policyPending ? "pending" as const : undefined;
   const modeAllowed = allowed.includes(mode);
   const currentModel = currentProvider && readyModels(currentProvider).find(model => model.slug === rawSelection?.model);
@@ -896,7 +897,7 @@ export function useConversationController({ model, actions, stream }: {
   return {
     layout: { missing, t, tErr, error, projectsFailed, navigationKey, entries, localDraft, thread, lifecycleTarget, isSettled, settling, pending, settleBlocked, changeLifecycle, project, fallbackProject, contextDisabled, selectProject },
     transcript: { stop, id, onForked, prompt, retryTurn, providers, notices, live: live ?? null, snapshot, isStopping, pendingMessage, requests, requestsReady, refresh, lastContextRun, turnResumeControl },
-    composer: { runControl, citationSupported, previousMode: historyPreviousMode, permissionMenu, clearCommandFailure, policyState, retryOptions, recoveryId, bindingBlocked, unverified, sendBlocked, chipDoc, mainPresetId, hasPresetBaseline, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl: workspaceBranchControl, selectSlot, slotInvalid, workspaceProbeFailed, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, onNativeEdit, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed },
+    composer: { runControl, citationSupported, previousMode: historyPreviousMode, permissionMenu, clearCommandFailure, policyState, retryOptions, recoveryId, bindingBlocked, unverified, sendBlocked, chipDoc, mainPresetId, hasPresetBaseline, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl: workspaceBranchControl, selectSlot, slotInvalid, workspaceProbeFailed, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading: providersLoading || !!(localDraft && !settings && !selection), setMode, setSelection, setPrompt, onNativeEdit, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed },
     checks: {
       review: review?.owner === id ? review?.key : undefined, dismiss: () => setReview(undefined),
       branchReview, bindingCheck, stopCheck, queueChecks, checkSnapshot: stream.checkSnapshot,

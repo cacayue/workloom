@@ -58,7 +58,7 @@ export function PermissionMenu(props: Props) {
   if (props.policyState) return (
     <ComposerControl disabled className={cn(trigger, triggerClassName)}>
       <Shield aria-hidden />
-      {t(props.policyState === "failed" ? "policyReadFailed" : "policyChecking")}
+      {t(props.policyState === "failed" ? "policyReadFailed" : "policyTitle")}
     </ComposerControl>
   );
   const readonly = props.slots.find(slot => slot.id === props.selectedSlotId)?.readonly;
@@ -101,7 +101,7 @@ export function PermissionMenu(props: Props) {
     </Menu.RadioItem>;
   };
   const caption = "px-2 py-1.5 text-xs text-secondary";
-  const unavailable = providerState === "pending" ? t("policyChecking") : providerState === "failed" ? t("policyReadFailed") : undefined;
+  const unavailable = providerState === "pending" ? t("policyTitle") : providerState === "failed" ? t("policyReadFailed") : undefined;
   const triggerText = missingParentEvidence
     ? t("policyFollowParentUnknown")
     : !allowed.length && unavailable

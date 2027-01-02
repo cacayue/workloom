@@ -574,6 +574,8 @@ const ConversationBody = memo(function ConversationBody({ tasks, managesDecision
               if (useDraftStore.getState().drafts[localDraft.id]?.failure === failure) editDraft(localDraft.id, {});
             } : undefined} message={<>
               <DraftSaveWarning />
+              {localDraft && !localDraft.pending && props.model.retrySettings &&
+                <PersistentFeedback title={tErr("settingsReadFailed")} retryLabel={t("inspectRetry")} retry={props.model.retrySettings} />}
               {id && !edit && <RewindNoticeBar threadId={id} hasSavedDrafts={!!otherDrafts?.length} />}
               {composerMessage}
               {recoveryId && failure && failure.kind === "queueActionFailed" &&

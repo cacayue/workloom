@@ -9,6 +9,11 @@ import { defaultSlashCommands, type ComposerSkillCandidate, type ComposerSlashCo
 import { composerChips } from "./composer-ergonomics";
 import { skillChipKey, type ReferenceValidationStatus } from "./reference-scope";
 
+function commandName(text: string) {
+  const token = text.trim();
+  return /^\/[^\s/]+$/u.test(token) ? token : undefined;
+}
+
 interface Target {
   runtimeMode: RuntimeMode;
   selection: ModelSelection | undefined;
@@ -18,33 +23,41 @@ interface Target {
   isolated: boolean;
   threadId: string | undefined;
   doc: JSONContent | undefined;
+  prompt: string;
+  browseSkills: boolean;
+  browseCommands: boolean;
 }
 
 export function useWorkspaceTarget(
   { selection, cwd, checkout, isolated, runtimeMode }: Pick<Target, "selection" | "cwd" | "checkout" | "isolated"> & { runtimeMode?: RuntimeMode },
-  files: string[] = [], references: string[] = [],
+  { files = [], references = [], enabled = true, includeSkills = true }: { files?: string[]; references?: string[]; enabled?: boolean; includeSkills?: boolean } = {},
 ) {
   const target = { instanceId: selection?.instanceId ?? "", cwd: cwd ?? "" };
   const execution = selection && runtimeMode ? { selection, policy: { runtimeMode } } : undefined;
   const key = [target, selection?.model, checkout, isolated, execution];
   const uniqueFiles = Array.from(new Set(files));
   const uniqueReferences = Array.from(new Set(references));
+  const active = enabled && !!selection && cwd !== undefined;
   const query = useQuery({
-    queryKey: ["composer-target", ...key, uniqueFiles, uniqueReferences],
-    enabled: !!selection && cwd !== undefined,
-    queryFn: ({ signal }) => composerApi.workspace({ ...target, ...(execution && { execution }), files: uniqueFiles, references: uniqueReferences }, signal),
+    queryKey: ["composer-target", ...key, includeSkills, uniqueFiles, uniqueReferences],
+    enabled: active,
+    queryFn: ({ signal }) => composerApi.workspace({
+      ...target, files: uniqueFiles, references: uniqueReferences,
+      ...(execution && { execution }),
+      ...(execution && !includeSkills && { includeSkills: false }),
+    }, signal),
     staleTime: 0, retry: false, refetchOnWindowFocus: true,
   });
   // Keep the validated snapshot for the current key during background refetches (e.g. window focus) so sending never flickers.
-  const snapshot = query.isError || !selection || cwd === undefined ? undefined : query.data;
+  const snapshot = !active || query.isError ? undefined : query.data;
   const skills: ComposerSkillCandidate[] = (snapshot?.skills ?? [])
     .filter(skill => skill.enabled && skill.userInvocable !== false)
     .map(skill => ({ name: skill.name, path: skill.path, description: skill.description ?? "",
       scope: skill.scope === "project" ? "project" : "user" }));
-  return { target, key, query, snapshot, skills };
+  return { target, key, query, snapshot, skills, active };
 }
 
-export function useComposerTarget({ runtimeMode, selection, cwd, workspaceInvalid = false, checkout, isolated, threadId, doc }: Target) {
+export function useComposerTarget({ runtimeMode, selection, cwd, workspaceInvalid = false, checkout, isolated, threadId, doc, prompt, browseSkills, browseCommands }: Target) {
   const { t } = useTranslation("workbench");
   const { t: errors } = useTranslation("errors");
   const chips = composerChips(doc);
@@ -53,18 +66,28 @@ export function useComposerTarget({ runtimeMode, selection, cwd, workspaceInvali
   const renderedFilePaths = new Set(files);
   const references = chips.filter(chip => chip.kind === "thread").map(chip => String(chip.value));
   const selected = chips.filter(chip => chip.kind === "skill");
-  const { target, key, query, snapshot, skills } = useWorkspaceTarget({ runtimeMode, selection, cwd, checkout, isolated }, isolated ? [] : files, references);
   const commands: ComposerSlashCommand[] = [...defaultSlashCommands(t)];
+  const command = !doc ? commandName(prompt) : undefined;
+  const providerCommand = !!command && !commands.some(item => item.name === command);
+  const scope = { runtimeMode, selection, cwd, checkout, isolated };
+  const needsCheck = providerCommand || files.length > 0 || references.length > 0 || selected.length > 0;
+  const { target, key, query, snapshot, skills, active } = useWorkspaceTarget(scope, {
+    enabled: needsCheck || browseCommands, includeSkills: selected.length > 0,
+    files: isolated ? [] : files, references,
+  });
+  // Browsing suggestions must never hold a message behind a catalog read.
+  const catalog = useWorkspaceTarget(scope, { enabled: browseSkills && !selected.length });
+  const catalogReady = (selected.length ? snapshot : catalog.snapshot)?.skillCatalogStatus === "available";
+  const validating = active && needsCheck;
   for (const command of snapshot?.slashCommands ?? []) {
     if (!commands.some(item => item.name === command.name)) commands.push({
       id: command.name, name: command.name, description: command.description ?? "", routing: "provider",
     });
   }
-  // The combined response also verifies the workspace and instance, even for plain text.
-  const checking = !snapshot && query.isFetching;
-  const paused = !snapshot && query.fetchStatus === "paused";
-  const failed = query.isError && !checking && !paused;
-  const code = query.error instanceof ApiClientError ? query.error.errorInfo.code : undefined;
+  const checking = validating && !snapshot && query.isFetching;
+  const paused = validating && !snapshot && query.fetchStatus === "paused";
+  const failed = validating && query.isError && !checking && !paused;
+  const code = validating && query.error instanceof ApiClientError ? query.error.errorInfo.code : undefined;
   const loginRequired = code === RUNTIME_ERROR_CODES.ModelUnavailable && query.error instanceof ApiClientError && query.error.errorInfo.params?.reason === "unauthenticated";
   // A failed login probe cannot invalidate a previously proven file issue for this exact query key.
   const independent = loginRequired ? query.data : undefined;
@@ -85,51 +108,31 @@ export function useComposerTarget({ runtimeMode, selection, cwd, workspaceInvali
               ? "ready"
               : "unchecked";
 
-  const fileStatus: ReferenceValidationStatus = loginRequired ? "unchecked" : workspaceFailed
-    ? "workspace_failed"
-    : !selection || cwd === undefined
-      ? "unchecked"
-      : isolated
-        ? "isolated"
-        : files.length === 0
-          ? validationStatus
-          : checking
-            ? "checking"
-            : paused
-              ? "paused"
-              : failed
-                ? "failed"
-                : snapshot
-                  ? "ready"
-                  : "unchecked";
+  const fileStatus: ReferenceValidationStatus = isolated && selection && cwd !== undefined && !workspaceFailed && !loginRequired
+    ? "isolated" : validationStatus;
 
   const workspaceReasons: string[] = [];
   const readFailureReasons: string[] = [];
   const allFileReasons: string[] = [];
   const uncoveredFileReasons: string[] = [];
-  const coveredInvalidFiles: string[] = [];
   const skillReasons: string[] = [];
   const invalidSkillKeys: string[] = [];
   const referenceReasons: string[] = [];
 
   if (failed && serverWorkspaceFailed) {
     workspaceReasons.push(formatApiFailure(query.error, errors));
-  } else if (!snapshot && !checking) {
-    readFailureReasons.push(failed ? formatApiFailure(query.error, errors) : t(paused ? "targetWaitingOnline" : "targetUnavailable"));
+  } else if (failed || paused) {
+    readFailureReasons.push(failed ? formatApiFailure(query.error, errors) : t("targetWaitingOnline"));
   } else if (snapshot) {
     if (!isolated) {
       for (const file of snapshot.invalidFiles) {
         allFileReasons.push(t("invalidFile", { file }));
-        if (renderedFilePaths.has(file)) {
-          coveredInvalidFiles.push(file);
-        } else {
+        if (!renderedFilePaths.has(file)) {
           uncoveredFileReasons.push(t("invalidFile", { file }));
         }
       }
     }
-    if (selected.length && snapshot.skillCatalogStatus !== "available") {
-      readFailureReasons.push(t("targetUnavailable"));
-    }
+
     for (const chip of snapshot.skillCatalogStatus === "available" ? selected : []) {
       const name = String(chip.value);
       const skillPath = typeof chip.skillPath === "string" ? chip.skillPath : undefined;
@@ -147,7 +150,8 @@ export function useComposerTarget({ runtimeMode, selection, cwd, workspaceInvali
 
   const reasons = [...workspaceReasons, ...readFailureReasons, ...allFileReasons, ...skillReasons, ...referenceReasons];
   // Execution mentions also depend on the rendered selection. Never submit a new one against stale state.
-  function coversSubmission(next?: JSONContent) {
+  function coversSubmission(text: string, next?: JSONContent) {
+    if ((!next ? commandName(text) : undefined) !== command) return false;
     return composerChips(next).every(chip => chips.some(checked =>
       chip.kind === checked.kind && chip.value === checked.value &&
       (chip.kind !== "skill" || (chip.skillPath ?? "") === (checked.skillPath ?? "")) &&
@@ -155,9 +159,12 @@ export function useComposerTarget({ runtimeMode, selection, cwd, workspaceInvali
   }
   return {
     loginRequired,
-    skillCatalogStatus: snapshot?.skillCatalogStatus,
+    blocked: !selection || cwd === undefined || workspaceInvalid || (needsCheck && !snapshot) ||
+      (!!selected.length && snapshot?.skillCatalogStatus !== "available"),
+    unknownCommand: providerCommand && !!snapshot && !commands.some(item => item.name === command),
+    skillUnavailable: snapshot?.skillCatalogStatus === "unavailable" ||
+      (catalog.active && (catalog.query.isError || catalog.snapshot?.skillCatalogStatus === "unavailable")),
     invalidFiles: fileStatus === "ready" ? snapshot?.invalidFiles : undefined,
-    coveredInvalidFiles: fileStatus === "ready" ? Array.from(new Set(coveredInvalidFiles)) : [],
     invalidSkillKeys: validationStatus === "ready" ? Array.from(new Set(invalidSkillKeys)) : [],
     fileStatus,
     validationStatus,
@@ -167,19 +174,23 @@ export function useComposerTarget({ runtimeMode, selection, cwd, workspaceInvali
     uncoveredFileReasons,
     skillReasons,
     commands,
-    skills,
+    skills: selected.length ? skills : catalog.skills,
     reasons,
     referenceReasons,
     target,
     coversSubmission,
     key: JSON.stringify(key),
-    checking,
+    catalogReady,
     paused,
-    retrying: query.isFetching,
-    validationKey: JSON.stringify([key, files, references]),
+    retrying: active && query.isFetching,
+    retryingSkills: selected.length ? query.isFetching : catalog.query.isFetching,
     workspaceFailed: serverWorkspaceFailed,
     unavailable: code === RUNTIME_ERROR_CODES.WorktreeUnavailable,
     failed,
-    retry: query.refetch,
+    retry: () => { if (active) void query.refetch(); },
+    retrySkills: () => {
+      if (selected.length && active) void query.refetch();
+      else if (catalog.active) void catalog.query.refetch();
+    },
   };
 }

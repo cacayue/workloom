@@ -264,6 +264,10 @@ export function editDraft(id: string, patch: Partial<Pick<DraftSession, "preferr
   const draft = { ...current, ...patch };
   if ("runtimeMode" in patch || "selection" in patch) delete draft.legacyPermission;
   if (patch.binding) draft.binding = draftBinding(patch.binding);
+  // A draft's permission override belongs to its project, not to the text being moved.
+  if (patch.binding && current.binding.projectId !== patch.binding.projectId && !("runtimeMode" in patch)) {
+    delete draft.runtimeMode;
+  }
   if (patch.binding && (current.binding.projectId !== patch.binding.projectId || patch.binding.worktreeId !== null)) {
     draft.environmentInitialized = patch.binding.worktreeId !== null;
     draft.isolateInWorktree = false;
