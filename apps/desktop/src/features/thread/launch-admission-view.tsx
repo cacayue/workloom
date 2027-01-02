@@ -10,7 +10,9 @@ import {
 } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import type { QueuePauseReason, QueueState } from "@workloom/contracts";
+import { previewAttachment } from "./attachment-client";
+import { MessageAttachments } from "./message-attachments";
+import type { AttachmentRef, QueuePauseReason, QueueState } from "@workloom/contracts";
 import { Badge, StatusDot } from "@/components/ui/badge";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
@@ -62,11 +64,18 @@ const stateTone = {
   cancelled: "muted",
 } as const satisfies Record<AdmissionDisplayState, "muted" | "amber" | "sage" | "danger" | "stale">;
 
-export function AdmissionBubble({ prompt, attachmentNames, superseded = false }: {
+export function AdmissionBubble({ prompt, attachments, attachmentNames = [], superseded = false }: {
   prompt: string;
-  attachmentNames: readonly string[];
+  attachments?: readonly AttachmentRef[] | undefined;
+  attachmentNames?: readonly string[];
   superseded?: boolean;
 }) {
+  if (attachments?.length) {
+    return <div className={cn("grid min-w-0 justify-items-end gap-2", superseded && "opacity-65")}>
+      <MessageAttachments items={attachments.map(previewAttachment)} />
+      {prompt && <AdmissionBubble prompt={prompt} />}
+    </div>;
+  }
   return (
     <div
       className={cn(
@@ -77,9 +86,9 @@ export function AdmissionBubble({ prompt, attachmentNames, superseded = false }:
       <p className="whitespace-pre-wrap">{prompt}</p>
       {attachmentNames.length > 0 && (
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          {attachmentNames.map(name => (
+          {attachmentNames.map((name, index) => (
             <span
-              key={name}
+              key={index}
               className="inline-flex max-w-full items-center gap-1 rounded-sm border border-hairline bg-surface px-1.5 py-0.5 font-mono-code text-micro text-secondary"
             >
               <Paperclip className="size-3 shrink-0" aria-hidden="true" />

@@ -447,8 +447,11 @@ export function ConnectedComposer({ folderFailure, editorRef, draftSession, prev
   const { t } = useTranslation("workbench");
   const adoption = useGitAdoption(project, !thread?.worktreeId && !unconfirmed && !!(branchControl?.rootUnavailable || worktreeIssue));
   const editingQueue = !draftSession;
-  const upload = useAttachmentInput(attachments, changeAttachments, sending && editingQueue, frozenAttachments);
   const composerAnchor = useRef<HTMLDivElement>(null);
+  const localEditor = useRef<ComposerFocusHandle>(null);
+  const activeEditor = editorRef ?? localEditor;
+  const upload = useAttachmentInput(attachments, changeAttachments, sending && editingQueue,
+    () => activeEditor.current?.focus(), frozenAttachments);
   const [modelOpen, setModelOpen] = useState(false);
   const [query, setQuery] = useState<string | null>(null);
   const files = useQuery({
@@ -667,7 +670,7 @@ export function ConnectedComposer({ folderFailure, editorRef, draftSession, prev
           </output>
         </>}
         editor={{
-          ...(editorRef && { editorRef }),
+          editorRef: activeEditor,
           ...(agents && { agents }),
           ...(execution?.presetMentions && { presetMentions: execution.presetMentions }),
           ...(execution?.crewMentions && { crewMentions: execution.crewMentions }),

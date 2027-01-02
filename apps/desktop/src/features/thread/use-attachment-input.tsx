@@ -3,7 +3,7 @@ import type { AttachmentRef } from "@workloom/contracts";
 import { previewAttachment, releaseAttachment, uploadAttachment } from "./attachment-client";
 import { AttachmentTray, type TrayItem } from "./attachment-tray";
 
-export function useAttachmentInput(refs: AttachmentRef[], change: (fn: (refs: AttachmentRef[]) => AttachmentRef[]) => void, locked: boolean, frozen?: readonly AttachmentRef[]) {
+export function useAttachmentInput(refs: AttachmentRef[], change: (fn: (refs: AttachmentRef[]) => AttachmentRef[]) => void, locked: boolean, focusEditor: () => void, frozen?: readonly AttachmentRef[]) {
   function releaseRemoved(id: string) {
     if (!frozen?.some(file => file.id === id)) void releaseAttachment(id).catch(() => undefined);
   }
@@ -72,7 +72,7 @@ export function useAttachmentInput(refs: AttachmentRef[], change: (fn: (refs: At
         if (file.size < 32 * 1024 || locked) return false;
         start(file, true); return true;
       },
-      attachmentTray: (refs.length || slots.length || dragging) ? <AttachmentTray dragging={dragging} items={[...restored.map(ref => ({ id: ref.id, status: "ready" as const, item: previewAttachment(ref) })), ...slots]} onRemove={id => {
+      attachmentTray: (refs.length || slots.length || dragging) ? <AttachmentTray focusEditor={focusEditor} dragging={dragging} items={[...restored.map(ref => ({ id: ref.id, status: "ready" as const, item: previewAttachment(ref) })), ...slots]} onRemove={id => {
         if (locked) return;
         const transfer = transfers.current.get(id);
         if (transfer) { transfer.controller.abort(); transfers.current.delete(id); setItems(list => list.filter(i => i.id !== id)); }

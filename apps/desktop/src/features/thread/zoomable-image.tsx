@@ -16,12 +16,16 @@ function ImageViewport({
   name,
   expand,
   failed,
+  measure,
 }: {
   src: string;
   name: string;
-  expand?: () => void;
+  expand?: (button: HTMLButtonElement) => void;
   failed: () => void;
+  measure?: (image: HTMLImageElement) => void;
 }) {
+  const { i18n } = useTranslation();
+  const en = i18n.language.startsWith("en");
   const frame = useRef<HTMLButtonElement>(null);
   const image = useRef<HTMLImageElement>(null);
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
@@ -69,18 +73,16 @@ function ImageViewport({
   }, []);
   return (
     <span
-      className={
-        "inline-flex max-w-full flex-col items-center gap-1 align-top " +
-        (expand ? "w-full rounded-xl border border-hairline bg-subtle/50 p-3" : "w-full")
-      }
+      className="inline-flex w-full max-w-full flex-col items-center gap-1 align-top"
     >
       <button
         ref={frame}
         type="button"
-        aria-label={expand ? name : "复位图片"}
-        title="滚轮缩放，放大后拖动查看"
+        aria-label={expand ? name : en ? "Reset image" : "复位图片"}
+        title={expand ? name : en ? "Scroll to zoom, drag to pan" : "滚轮缩放，放大后拖动查看"}
         className={
-          "relative flex justify-center max-w-full overflow-hidden rounded-md touch-none " +
+          "relative flex justify-center max-w-full overflow-hidden touch-none " +
+          "focus-visible:outline-2 focus-visible:outline-offset-[-2px] " +
           (expand ? "" : "w-full ") +
           (view.scale > 1
             ? "cursor-grab active:cursor-grabbing"
@@ -113,7 +115,7 @@ function ImageViewport({
         }}
         onClick={(e) => {
           if (e.detail && drag.current?.moved) return;
-          if (expand) expand();
+          if (expand) expand(e.currentTarget);
           else setView(fit);
         }}
       >
@@ -123,6 +125,7 @@ function ImageViewport({
           alt={name}
           draggable={false}
           referrerPolicy="no-referrer"
+          onLoad={event => measure?.(event.currentTarget)}
           onError={failed}
           className={
             "block h-auto w-auto max-w-full origin-center select-none " +
@@ -140,34 +143,29 @@ function ImageViewport({
           }}
         />
       </button>
-      {expand && (
-        <span className="mt-1 max-w-full truncate text-xs text-secondary">
-          {name}
-        </span>
-      )}
       {(!expand || view.scale > 1) && (
         <span className="inline-flex items-center gap-2 text-xs text-secondary">
           <button
             type="button"
-            aria-label="缩小"
+            aria-label={en ? "Zoom out" : "缩小"}
             onClick={() => zoom(1 / 1.25)}
           >
             <Minus className="size-4" />
           </button>
           <button
             type="button"
-            title="原始尺寸"
+            title={en ? "Actual size" : "原始尺寸"}
             className="tabular-nums"
             onClick={() => zoom(natural / view.scale)}
           >
             {Math.round((100 * view.scale) / natural)}%
           </button>
-          <button type="button" aria-label="放大" onClick={() => zoom(1.25)}>
+          <button type="button" aria-label={en ? "Zoom in" : "放大"} onClick={() => zoom(1.25)}>
             <Plus className="size-4" />
           </button>
           <button
             type="button"
-            aria-label="适应窗口"
+            aria-label={en ? "Fit to window" : "适应窗口"}
             onClick={() => setView(fit)}
           >
             <RotateCcw className="size-4" />
@@ -177,35 +175,50 @@ function ImageViewport({
     </span>
   );
 }
-export function ZoomableImage({ src, name }: { src: string; name: string }) {
+type Source = { src: string; name: string };
+type Scene = "composer" | "message" | "body";
+
+export function ImagePreview(props: Source & { scene: Scene }) {
+  return <ZoomableImage key={props.src} {...props} />;
+}
+
+function ZoomableImage({ src, name, scene }: Source & { scene: Scene }) {
   const { t } = useTranslation("workbench");
   const [open, show] = useState(false);
   const [broken, fail] = useState(false);
-  if (broken)
-    return (
-      <span>
-        {t("attBroken")} · {name}
-      </span>
-    );
+  const [dialogFailed, setDialogFailed] = useState(false);
+  const [dimensions, setDimensions] = useState("");
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  const measure = (image: HTMLImageElement) => {
+    setDimensions(image.naturalWidth + " × " + image.naturalHeight);
+  };
+  const viewport = { src, name, failed: () => fail(true), measure };
+  const retry = (reset: () => void) => (
+    <button type="button" className="max-w-full text-ui text-secondary [overflow-wrap:anywhere]"
+      onClick={reset}>
+      {t("attBroken")} · {name} · {t("attRetry")}
+    </button>
+  );
   return (
     <>
-      <ImageViewport
-        src={src}
-        name={name}
-        expand={() => show(true)}
-        failed={() => fail(true)}
-      />
-      <Dialog
-        open={open}
-        onOpenChange={show}
-        size="xl"
-        title={name}
-        closeLabel={t("close", { ns: "settings" })}
-      >
+      {broken ? retry(() => fail(false)) : scene !== "body" ? (
+        <button type="button" title={name} aria-label={name}
+          className="block min-w-0 max-w-full cursor-zoom-in focus-visible:outline-2 focus-visible:outline-offset-2"
+          onClick={event => { trigger.current = event.currentTarget; show(true); }}>
+          <img src={src} alt="" referrerPolicy="no-referrer"
+            className={scene === "composer" ? "block h-auto w-auto max-h-28 max-w-full" : "block h-auto w-auto max-h-80 max-w-full"}
+            onLoad={event => measure(event.currentTarget)} onError={viewport.failed} />
+        </button>
+      ) : (
+        <ImageViewport {...viewport} expand={button => { trigger.current = button; show(true); }} />
+      )}
+      <Dialog open={open} onOpenChange={next => { show(next); if (!next) setDialogFailed(false); }} size="xl" title={name}
+        description={dimensions} finalFocus={() => trigger.current}
+        closeLabel={t("close", { ns: "settings" })}>
         <div className="flex justify-center">
-          {open && (
-            <ImageViewport src={src} name={name} failed={() => fail(true)} />
-          )}
+          {open && (dialogFailed ? retry(() => setDialogFailed(false)) : (
+            <ImageViewport {...viewport} failed={() => setDialogFailed(true)} />
+          ))}
         </div>
       </Dialog>
     </>

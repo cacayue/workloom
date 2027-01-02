@@ -78,7 +78,7 @@ const components: Components = {
   },
   img: function Image({ src, alt }) {
     const { threadId } = useContext(BodyContext);
-    return <SafeMarkdownImage zoomable threadId={threadId} src={typeof src === "string" ? src : ""} alt={alt ?? ""} />;
+    return <SafeMarkdownImage threadId={threadId} src={typeof src === "string" ? src : ""} alt={alt ?? ""} />;
   },
   pre: function Fence({ node, children }) {
     const { streaming, reveal, readingId, offset = 0, text, incomplete } = useContext(BodyContext);

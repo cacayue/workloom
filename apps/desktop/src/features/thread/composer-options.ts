@@ -32,7 +32,7 @@ export function toQueueTrayItems(queued: readonly ThreadInput[], ctx: FirstExecu
       }).join(" / "),
     }),
     needsModel: item.sourceKind === "user" && !item.selection,
-    attachmentCount: item.attachments.length,
+    attachments: item.attachments,
     ...(item.references?.length || item.executionMentions?.length || isMaintenanceCommand(item.prompt) || !item.selection || !ctx || executionTargetKey(item.selection) !== executionTargetKey(ctx.selection)
       || item.policy?.runtimeMode !== ctx.policy.runtimeMode
       || item.policy?.interactionMode !== ctx.policy.interactionMode
