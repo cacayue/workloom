@@ -1,9 +1,27 @@
 import { Search } from "lucide-react";
-import { useId, useRef, useState, type ComponentProps } from "react";
+import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
-import type { RecoveryTarget, WorkspaceRecovery } from "./workspace-recovery";
+
+export type RecoveryTarget = {
+  id: string;
+  project: string;
+  branch: string | null;
+  path: string;
+};
+
+type WorkspacePickerProps<T extends RecoveryTarget> = {
+  finalFocus?: () => boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  targets: readonly T[];
+  pending: boolean;
+  error?: React.ReactNode | undefined;
+  onConfirm: (target: T) => Promise<boolean>;
+  retryTargets?: (() => void) | undefined;
+  targetsLoading?: boolean;
+};
 
 function shortPath(path: string) {
   return path.replace(/^.+[\\/]([^/\\]+[/\\][^/\\]+)$/, "…/$1");
@@ -15,7 +33,7 @@ function matches(target: RecoveryTarget, query: string) {
 
 export function WorkspacePicker<T extends RecoveryTarget>({
   targets, pending, error, onConfirm, open, onOpenChange, targetsLoading, retryTargets, finalFocus,
-}: ComponentProps<typeof WorkspaceRecovery<T>>) {
+}: WorkspacePickerProps<T>) {
   const { t } = useTranslation("workbench");
   const group = useId();
   const search = useRef<HTMLInputElement>(null);

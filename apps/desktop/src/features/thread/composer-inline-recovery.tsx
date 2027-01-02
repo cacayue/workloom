@@ -8,7 +8,7 @@ import { popoverSurfaceClass } from "@/components/ui/popover-surface";
 import { UnifiedComposer } from "./composer";
 import { ComposerControl } from "./composer-control";
 import type { ComposerFocusHandle } from "./tiptap-composer";
-import { WorkspaceRecovery, type RecoveryTarget } from "./workspace-recovery";
+import { WorkspacePicker, type RecoveryTarget } from "./workspace-picker";
 
 type ObjectKey = "project" | "workspace" | "model" | "permission";
 export interface ComposerIssue {
@@ -28,7 +28,7 @@ export interface ComposerIssue {
 type ComposerProps = ComponentProps<typeof UnifiedComposer>;
 type RecoveryProps<T extends RecoveryTarget> = ComposerProps & {
   issues: readonly ComposerIssue[];
-  workspace: Omit<ComponentProps<typeof WorkspaceRecovery<T>>, "open" | "onOpenChange" | "finalFocus"> & {
+  workspace: Omit<ComponentProps<typeof WorkspacePicker<T>>, "open" | "onOpenChange" | "finalFocus"> & {
     onChoose?: () => void;
     onCancel?: () => void;
   };
@@ -139,7 +139,7 @@ export function InlineRecoveryComposer<T extends RecoveryTarget>({
       {...(context && { context: { ...context, recoveryControls: controls,
         contextDisabled: context.contextDisabled || frozen, permissionDisabled: frozen || (context.permissionDisabled ?? context.contextDisabled) } })}
     />
-    <WorkspaceRecovery key={attempt} {...workspace} open={canChoose} onOpenChange={open => {
+    <WorkspacePicker key={attempt} {...workspace} open={canChoose} onOpenChange={open => {
       if (!open) workspace.onCancel?.();
       setChoosing(open);
     }}

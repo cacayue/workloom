@@ -8,8 +8,7 @@ import { ConversationInsightPanel, type InsightView } from "./conversation-insig
 import { projectRunReview } from "./run-review-model";
 import { TiptapComposer, type ComposerFocusHandle } from "./tiptap-composer";
 import { useConversationInsights } from "./use-conversation-insights";
-import { WorkspacePicker } from "./workspace-picker";
-import type { RecoveryTarget } from "./workspace-recovery";
+import { WorkspacePicker, type RecoveryTarget } from "./workspace-picker";
 
 const workspaces = projectsContract.list["~orpc"].outputSchema!.parse([
   { id: "docs", name: "Workloom", status: "active", workspaceRoot: "/work/loom", repositoryIdentity: "/work/loom/.git" },
