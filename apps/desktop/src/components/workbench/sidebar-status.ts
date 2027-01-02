@@ -31,7 +31,7 @@ export function sidebarStatus(thread: ThreadSummary, context: Context | undefine
 export const indicators = {
   attention: { text: "activityAttention", ink: "text-amber", dot: "bg-amber", icon: CircleDot },
   paused: { text: "activityPaused", ink: "text-amber", dot: "bg-amber", icon: Pause },
-  queued: { text: "queued", ink: "text-secondary", dot: "bg-secondary", icon: Clock3 },
+  queued: { text: "phasePreparing", ink: "text-secondary", dot: "bg-secondary", icon: Clock3 },
   running: { text: "running", ink: "text-blue", dot: "bg-blue", icon: LoaderCircle },
   members: { text: "activityMembers", ink: "text-blue", dot: "bg-blue", icon: Users },
   failed: { text: "unreadFailed", ink: "text-danger", dot: "bg-danger", icon: AlertCircle },

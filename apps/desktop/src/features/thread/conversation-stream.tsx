@@ -594,6 +594,7 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
     : stopping ? "stopping"
     : turn.held ? "held"
     : approvalPending ? waitingLabelKey(current?.pendingRequests ?? [])
+    : run.status === "queued" || current?.phase === "preparing" ? "preparing"
     : taskRunStatus;
   const elapsed = run.status === "running"
     ? <WorkingTime compact start={run.startedAt ?? current?.startedAt ?? run.createdAt} />

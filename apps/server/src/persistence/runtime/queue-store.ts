@@ -90,8 +90,9 @@ export function pauseUnknownSteer(db: WriteTxDb, id: string, threadId: string, a
 }
 
 export function pauseForPreflight(db: WriteTxDb, threadId: string, at: string) {
-  db.update(threads).set({ queueState: "paused", queuePauseReason: "preflight_failed", updatedAt: at }).where(eq(threads.id, threadId)).run();
-  publishThreadState(db, threadId, at);
+  const paused = db.update(threads).set({ queueState: "paused", queuePauseReason: "preflight_failed", updatedAt: at })
+    .where(and(eq(threads.id, threadId), eq(threads.queueState, "active"))).run();
+  if (paused.changes) publishThreadState(db, threadId, at);
 }
 
 function hasLegacyDelegationRequest(db: WriteTxDb, threadId: string, inputId: string): boolean {

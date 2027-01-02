@@ -7,7 +7,7 @@ import { buildRunAdoptionAndReceipt, isAttemptConfirmed } from "./adoption-recor
 import { projectRunContext, publishThreadState } from "./thread-read-store.ts";
 import { admitCheckout, createQueueStore, matchesResumeTarget, pauseForPreflight, pauseUnknownSteer, pendingQueuedInput } from "./queue-store.ts";
 import { ACTIVE_RUN_STATUSES, LOCAL_COMMAND_SCOPE, livePlanSchema, timelineItemKey, type ErrorInfo, type Run, type Attempt, type ResumeTarget, type ResumeResult } from "@workloom/contracts";
-import { and, or, desc, eq, sql, inArray, isNull } from "drizzle-orm";
+import { and, or, desc, eq, sql, inArray, isNull, ne } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { isMaintenanceCommand } from "@workloom/contracts";
@@ -98,22 +98,22 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       !child.cancelRequestedAt && !child.settledAt && child.cleanupState === "none" &&
       child.runtimeMode === run.firstContextJson.policy.runtimeMode;
   }
-  function admittedUserInput(tx: WriteTxDb, inputId: string) {
-    return !!tx.select({ id: threadInputs.id }).from(threadInputs)
+  function admittedUserInput(tx: WriteTxDb, run: Pick<typeof runs.$inferSelect, "id" | "inputId">) {
+    return tx.select({ runId: commandReceipts.runId }).from(threadInputs)
       .innerJoin(commandReceipts, eq(commandReceipts.inputId, threadInputs.id))
       .innerJoin(threads, eq(threads.id, threadInputs.threadId))
-      .where(and(eq(threadInputs.id, inputId), eq(threadInputs.sourceKind, "user"),
-        eq(threadInputs.deliveryMode, "queue"), eq(threads.readOnly, false),
-        eq(commandReceipts.scope, LOCAL_COMMAND_SCOPE), isNull(commandReceipts.runId))).get();
+      .where(and(eq(threadInputs.id, run.inputId), eq(threadInputs.sourceKind, "user"),
+        ne(threadInputs.deliveryMode, "steer"), eq(threads.readOnly, false),
+        eq(commandReceipts.scope, LOCAL_COMMAND_SCOPE), or(isNull(commandReceipts.runId), eq(commandReceipts.runId, run.id)))).get();
   }
   const settleActiveRuns = (at: string, continueQueue = false) => withWriteTx(db, db => {
     recoverPendingCancellations(db, at);
     const active = db.select().from(runs).where(inArray(runs.status, [...ACTIVE_RUN_STATUSES])).orderBy(runs.createdAt, runs.id).all();
     const interrupted: typeof active = [];
     for (const run of active) {
-      // A new admission can crash after claim but before the intent transaction.
-      // Restore only that provably undelivered claim; leave legacy recovery unchanged.
-      if (run.status === "queued" && admittedUserInput(db, run.inputId) &&
+      // With no Attempt, a claimed command is provably undelivered. Keep its
+      // Run and receipt rather than inserting an inbox entry or a second Run.
+      if (run.status === "queued" && admittedUserInput(db, run) &&
           !db.select({ id: attempts.id }).from(attempts).where(eq(attempts.runId, run.id)).get()) {
         const activeQueue = db.select({ state: threads.queueState }).from(threads).where(eq(threads.id, run.threadId)).get();
         if (activeQueue?.state === "active") {
@@ -147,6 +147,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       const loss = { lossReason: "hostRestart", lostAt: at } as const;
       db.update(attempts).set(loss).where(eq(attempts.id, attempt.id)).run();
       appendThreadEvent(db, run.threadId, { kind: "attemptUpdated", attempt: rowToAttempt({ ...attempt, ...loss }) }, at);
+      if (attempt.providerTurnId === null && admittedUserInput(db, run)) pauseForPreflight(db, run.threadId, at);
       affected.add(run.threadId);
     }
     const candidates: RestartCandidate[] = [];
@@ -551,12 +552,12 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
           { status: "failed", errorMessage: error.message, ...(error.code && { errorCode: error.code }), actualTargetJson: null, ...(built.adoption && { adoption: built.adoption }) }, at)) return;
       }
       updateRun(db, run, "failed", at, { ...error, params: { ...error.params, dispatch: "notSent" } }, undefined, undefined, built);
-      if (!child && admittedUserInput(db, run.inputId)) pauseForPreflight(db, run.threadId, at);
+      if (!child && admittedUserInput(db, run)) pauseForPreflight(db, run.threadId, at);
       touch(run.threadId, at);
     }),
     recordIntent: ({ threadId, attempt, providerSessionId, correlationKey, continuity }) => withWriteTx(db, db => {
       const run = getRun(attempt.runId);
-      if (run?.status !== "queued" || run.threadId !== threadId) return false;
+      if (run?.status !== "queued" || run.awaitingRequest || run.threadId !== threadId) return false;
       const thread = db.select().from(threads).where(eq(threads.id, threadId)).get();
       if (!thread || thread.archivedAt) return false;
       const at = attempt.dispatchedAt;
@@ -564,7 +565,9 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         db.select().from(attempts).where(eq(attempts.runId, run.id)).get()) return false;
       const child = db.select().from(delegations).where(eq(delegations.boundRunId, run.id)).get();
       if (thread.readOnly && !child) return false;
-      if (admittedUserInput(db, run.inputId)) {
+      const admission = admittedUserInput(db, run);
+      if (admission) {
+        if (admission.runId !== null && thread.queueState === "paused") return false;
         const context = run.firstContextJson;
         const binding = normalizeThreadBinding(thread);
         const current = readWorkspaceBinding(db, binding);
@@ -669,7 +672,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       }
       if (child && status !== "running") settleSteeredFollowUps(db, runId, at);
       if (!child && (fact.kind === "notSent" || fact.kind === "rejected" ||
-        (fact.kind === "possiblyDelivered" && row.providerTurnId === null)) && admittedUserInput(db, run.inputId))
+        (fact.kind === "possiblyDelivered" && row.providerTurnId === null)) && admittedUserInput(db, run))
         pauseForPreflight(db, run.threadId, at);
       touch(run.threadId, at);
     }, { source: "runtime", stage: fact.kind === "identified" ? "record_identity_tx" : "record_settlement_tx" }),

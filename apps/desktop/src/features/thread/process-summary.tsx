@@ -6,6 +6,7 @@ const states = {
   running: [LoaderCircle, "progressActive", "text-sage motion-safe:animate-spin motion-safe:[animation-duration:1.25s]"],
   succeeded: [Check, "progressDone", "text-sage"],
   queued: [Clock, "queued", "text-muted"],
+  preparing: [Clock, "phasePreparing", "text-muted"],
   held: [Pause, "phaseHeld", "text-muted"],
   stopping: [CircleStop, "stopping", "text-muted"],
   stopped: [CircleStop, "cancelled", "text-muted"],

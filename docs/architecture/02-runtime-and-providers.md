@@ -29,7 +29,7 @@
 
 ![输入、执行与恢复状态流：命令判重受理、单车道排队与插话、Run/Attempt 派发、断线补读与重启收口](diagrams/runtime-execution-recovery.png)
 
-[放大 SVG](diagrams/runtime-execution-recovery.svg) · [Mermaid 源](diagrams/runtime-execution-recovery.mmd) · [核心图示总览](diagrams/index.html)
+[运行机制图](diagrams/runtime-execution-recovery.svg) · [Mermaid 源](diagrams/runtime-execution-recovery.mmd) · [核心图示总览](diagrams/index.html)
 
 ### 1. 命令受理与幂等判重（当前实现）
 
@@ -40,8 +40,8 @@ Host 在固定 `local` 作用域内按 `commandId` 查 `command_receipts`：
 
 ### 2. 排队、插话与取消（当前实现）
 
-- **单车道受理**：Host 先在事务外核对绑定、模型、权限与待确认请求（有未决 `PendingRequest` 时阻止新发送，已排队项保留），再在 `BEGIN IMMEDIATE` 写事务内复核并写入 `thread_inputs` 与回执。线程空闲且无积压时同时创建 `queued` Run；忙或有积压时，普通排队返回 `inputId` 且 `runId: null`，轮到队首再预检并创建 Run。
-- **插话（Steer）与送达未知**：支持插话且策略匹配时，可将新输入投向当前活跃 Run（不建新 Run）。显式 `steer` 无可用目标时拒绝（`Runtime:SteerUnavailable`），不静默转排队；`auto` 无插话目标时退回普通排队。明确未送达时直接插话标取消、队列提拔项解除目标绑定保持排队；**超时、断连或重启时发现送达未知，Host 保留 `targetRunId`、标 `Runtime:OutcomeUnknown` 并暂停队列**，原 Run 结束不会自动重发，须由用户核对后取消暂存，或在允许恢复的普通线程显式恢复队列，解除原目标绑定后按队首重新调度。取消暂存不撤销可能已发生的投递；历史仍记 `unknown`，不记 `withdrawn`。
+- **单车道受理**：Host 先在事务外核对绑定、模型、权限与待确认请求（有未决 `PendingRequest` 时阻止新发送，已排队项保留），再在 `BEGIN IMMEDIATE` 写事务内复核。真实排队写入 `thread_inputs`，回执返回 `inputId` 和 `runId: null`，轮到队首再预检并创建 Run。首发与空闲续发直接在受理事务中创建 Run，回执带运行编号。尚未启动的 Run 不属于可编辑待发输入；重放旧命令仍返回原始回执。
+- **插话（Steer）与送达未知**：支持插话且策略匹配时，可将新输入投向当前活跃 Run（不建新 Run）。显式 `steer` 无可用目标时拒绝（`Runtime:SteerUnavailable`），不静默转排队；`auto` 无插话目标时，仅在存在真实排队条件时落入队列。明确未送达时直接插话标取消、队列提拔项解除目标绑定保持排队；**超时、断连或重启时发现送达未知，Host 保留 `targetRunId`、标 `Runtime:OutcomeUnknown` 并暂停队列**，原 Run 结束不会自动重发，须由用户核对后取消暂存，或在允许恢复的普通线程显式恢复队列，解除原目标绑定后按队首重新调度。取消暂存不撤销可能已发生的投递；历史仍记 `unknown`，不记 `withdrawn`。
 - **成员通知队列边界**：父线程队列中的 `delegation_result` 禁止按普通消息编辑或提拔为插话（返回 409 `Runtime:QueueConflict`）。
 - **取消投递 ≠ 原生终态**：取消投递 ACK 只代表中断请求已发出，不等于执行器已停下；Host 仍等待原生终态或超时/重启收口。
 

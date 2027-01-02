@@ -2,7 +2,7 @@ import { measureLaunchPhase, measureRuntime } from "../shared/measurement-contex
 import { admit, replayReceipt } from "./send-measurement.ts";
 import type { AttachmentStore } from "./attachment-store.ts";
 import type { IsoDateTime, LaunchThreadResult, ThreadId } from "@workloom/contracts";
-import type { CommandPreparation, LaunchCommand, SendCommandStore, WorkspaceBinding } from "../shared/ports/runtime-stores.ts";
+import type { LaunchCommand, RunPreparation, SendCommandStore, WorkspaceBinding } from "../shared/ports/runtime-stores.ts";
 import { authorizeReferences } from "./thread-reference.ts";
 import { RuntimeError } from "../shared/runtime-errors.ts";
 import { fingerprintCommand } from "./send-message.ts";
@@ -11,7 +11,7 @@ export function createLaunchThreadUseCase(deps: {
   isolate?: (projectId: string, base: string) => Promise<{ slot: { id: string; projectId: string }; unlock: () => Promise<string>; rollback: () => Promise<void> }>;
   claim?: AttachmentStore["claim"];
   authorizeThreadAccess: (scope: string, threadId: ThreadId) => void | Promise<void>;
-  prepare: (command: LaunchCommand, isolated: boolean) => Promise<CommandPreparation & { checkedBinding: WorkspaceBinding; promptFragments?: LaunchCommand["promptFragments"] }>;
+  prepare: (command: LaunchCommand, isolated: boolean) => Promise<RunPreparation & { checkedBinding: WorkspaceBinding; promptFragments?: LaunchCommand["promptFragments"] }>;
   store: Pick<SendCommandStore, "replayLaunch" | "acceptLaunch">;
   now: () => IsoDateTime;
 }) {
@@ -31,7 +31,10 @@ export function createLaunchThreadUseCase(deps: {
     ], selection, command.policy, command.references, command.collaborationEnabled, command.executionMentions);
     const replay = () => {
       const existing = deps.store.replayLaunch(command, payloadFingerprint);
-      if (existing?.kind === "accepted") replayReceipt("launch", existing.receipt);
+      if (existing?.kind === "accepted") {
+        committed();
+        replayReceipt("launch", existing.receipt);
+      }
       return existing;
     };
     const existing = replay();

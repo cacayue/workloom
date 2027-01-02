@@ -123,7 +123,7 @@ export function useConversationController({ model, actions, stream }: {
   const activeRun = thread?.activeRun;
   const requests = currentRequests(stream,thread);
   const runState = activeRun ? activeRun.status : draft.acceptedRun ? "queued" : undefined;
-  const runId = activeRun?.runId;
+  const runId = activeRun?.runId ?? draft.acceptedRun;
   const lastRun = snapshot?.runs.at(-1);
   const lastContextRun = snapshot?.runs.findLast(run => run.firstContext !== undefined);
   const { data: projects = [], isSuccess: projectsRead, isError: projectsFailed } = projectList;
@@ -220,7 +220,7 @@ export function useConversationController({ model, actions, stream }: {
       return () => clearTimeout(timer);
     }
   }, [id, runId]);
-  const queuedRunInput = queuedHead(snapshot);
+  const starting = !!queuedHead(snapshot) || (runState === "queued" && !!runId && runId === draft.acceptedRun);
   const queued = queuedInputs(snapshot);
   const [checkingBinding, setCheckingBinding] = useState(false);
   const bindingCheck = id && (pending !== "bind" || checkingBinding) ? pendingBinding(id) : undefined;
@@ -359,7 +359,7 @@ export function useConversationController({ model, actions, stream }: {
           : undefined
       : undefined;
   const runControl: ComposerRunControl | undefined = stopCheck || stopping || cooldown ? undefined
-    : runId && (runState === "running" || queuedRunInput || stopTimedOut) ? { mode: "stop", target: cancelHeld ? "held:" + runId : runId, cancelHeld, invoke: stop }
+    : runId && (runState === "running" || starting || stopTimedOut) ? { mode: "stop", target: cancelHeld ? "held:" + runId : runId, cancelHeld, invoke: stop }
     : resume && resumeKey && !runState && !edit && !recoveryId && !sendBlocked && !resumeBlocked && (resume.kind === "paused_queue" || !original)
       ? { mode: "resume", target: resumeKey, invoke: () => void continueThread(),
         ...(resume.kind === "manual_resume" && { manual: instructionOnly ? "instruction" : "run" }) }
@@ -371,8 +371,8 @@ export function useConversationController({ model, actions, stream }: {
       const delivery = draft.pendingCommand.deliveryMode;
       return { mode: delivery === "steer" || delivery === "queue" ? delivery : "send" };
     }
-    if (stopCheck && !edit && (queuedRunInput || sendBlocked || inputBlocked || (!content.prompt.trim() && !attachments.length))) return { mode: "blocked" };
-    if (queuedRunInput && !edit && !stopping && !cooldown) return { mode: "stop", cancelHeld };
+    if (stopCheck && !edit && (starting || sendBlocked || inputBlocked || (!content.prompt.trim() && !attachments.length))) return { mode: "blocked" };
+    if (starting && !edit && !stopping && !cooldown) return { mode: "stop", cancelHeld };
     const hasSteerBlockingChip = composerChips(content.chipDoc).some(
       chip => chip.kind === "thread" || chip.kind === "preset" || chip.kind === "crew" || chip.kind === "child_thread" || chip.kind === "target",
     );
@@ -718,6 +718,7 @@ export function useConversationController({ model, actions, stream }: {
       }
       const message = {
         ...optimisticMessage(command.commandId, command.prompt),
+        previousRunId: lastRun?.id ?? null,
         attachments: command.attachments,
         ...(command.promptFragments?.length && { promptFragments: command.promptFragments }),
         ...(optimisticMentions.length > 0 && { executionMentions: optimisticMentions }),
@@ -739,7 +740,7 @@ export function useConversationController({ model, actions, stream }: {
           const entrance = entries.get("user:" + command.commandId);
           if (runId && entrance) entries.set("user:" + runId, entrance);
           const latest = getView(id);
-          commitAcceptedSend(id, { commandId: command.commandId, inputId: result.receipt.inputId, deliveryMode: command.deliveryMode,
+          commitAcceptedSend(id, { commandId: command.commandId, inputId: result.receipt.inputId,
             runId, snapshot: latest?.snapshot, terminalRunId: latest?.settling?.runId, executionMentions: optimisticMentions,
             promptFragments: command.promptFragments });
         } else {
@@ -902,8 +903,16 @@ export function useConversationController({ model, actions, stream }: {
     });
   }
   const { pendingMessage: draftPendingMessage } = draft;
-  const pendingMessage = useMemo(() => id && draftPendingMessage ? { ...draftPendingMessage, threadId: id } : undefined,
+  // SSE can win the race with the POST. Suppress only the visual echo;
+  // never settle a command or choose a cancellation target by prompt.
+  const echo = draftPendingMessage && !draftPendingMessage.inputId && lastRun &&
+    lastRun.id !== draftPendingMessage.previousRunId && snapshot?.inputs?.some(input =>
+      input.id === lastRun.inputId && input.sourceKind === "user" && input.prompt === draftPendingMessage.text &&
+      input.attachments.length === draftPendingMessage.attachments?.length &&
+      input.attachments.every((file, index) => file.id === draftPendingMessage.attachments?.[index]?.id));
+  const localMessage = useMemo(() => id && draftPendingMessage ? { ...draftPendingMessage, threadId: id } : undefined,
     [id, draftPendingMessage]);
+  const pendingMessage = echo ? undefined : localMessage;
   const recordedFailure = localDraft ? localDraft.failure : visibleActionFailure(
     actionFailure?.target === currentTarget ? actionFailure?.failure : resumeState?.status === "failed" ? resumeState.failure : undefined,
     snapshot, staleEdit ? undefined : edit?.inputId,

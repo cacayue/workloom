@@ -71,17 +71,26 @@ export interface ResolvedExecutionMetadata {
   };
 }
 
-/** Intent is pinned before saving; only a live steer or managed send needs a prepared context. */
-export type CommandPreparation = {
+export type RunPreparation = {
+  readonly firstContext: FirstExecutionContext;
   readonly checkedBinding?: WorkspaceBinding;
   readonly resolvedExecution?: ResolvedExecutionMetadata;
-} & (
-  | { readonly firstContext: FirstExecutionContext }
-  | { readonly selection: ModelSelection; readonly policy: RequestedPolicy; readonly checkedBinding: WorkspaceBinding }
-);
+};
+
+/** Pinned intent can join a real queue without preparing an execution context. */
+export type QueuePreparation = {
+  readonly selection: ModelSelection;
+  readonly policy: RequestedPolicy;
+  readonly checkedBinding: WorkspaceBinding;
+  readonly resolvedExecution?: ResolvedExecutionMetadata;
+};
+
+export type CommandPreparation = RunPreparation | QueuePreparation;
 
 type AcceptSendStoreResult =
   | Exclude<AcceptSendResult, { kind: "accepted" }>
+  /** No writes: the thread is now idle, so prepare a Run before attempting admission again. */
+  | { readonly kind: "prepareRun" }
   | (Extract<AcceptSendResult, { kind: "accepted" }> & {
       /** Present only when this transaction newly persisted a `delivery_mode = 'steer'` input. */
       readonly steerRunId?: RunId;
@@ -97,7 +106,7 @@ export interface SendCommandStore {
     readonly payloadFingerprint: string;
     readonly checkedBinding: WorkspaceBinding;
     readonly at: IsoDateTime;
-  } & CommandPreparation) => LaunchThreadResult;
+  } & RunPreparation) => LaunchThreadResult;
   readonly isLaunchInput: (inputId: string) => boolean;
   readonly applyGeneratedTitle: (inputId: string, prompt: string, title: string, at: IsoDateTime) => void;
   readonly readFollowUpReceipt: (threadId: string, commandId: string) => MemberFollowUpReceipt | null;
@@ -107,10 +116,10 @@ export interface SendCommandStore {
     readonly receipt: CommandReceipt;
     readonly payloadFingerprint: string;
   } | null;
-  /** Recheck the receipt, active run, and queue state in the same transaction as the acceptance writes. */
+  /** Recheck the receipt, approval, binding, and queue in the same transaction as the acceptance writes. */
   readonly accept: (input: {
     readonly steerRunId?: string;
-    readonly deferRun?: true;
+    readonly hasPendingRequests?: boolean;
     readonly followUp?: { parentThreadId: string; parentRunId: string; userMode?: FirstExecutionContext["policy"]["runtimeMode"]; authority?: MemberFollowUpAuthority; agentFollowUp?: boolean };
     readonly command: SendCommandInput;
     /** SHA-256 fingerprint of the user-controlled payload (persisted in `command_receipts.payload_hash`). */
