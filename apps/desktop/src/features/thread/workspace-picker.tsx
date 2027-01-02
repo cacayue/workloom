@@ -70,16 +70,21 @@ export function WorkspacePicker<T extends RecoveryTarget>({
     </div>
     <footer className="shrink-0 space-y-2 border-t border-hairline px-4 py-3">
       {error && <div role="alert" className="max-h-[16dvh] overflow-auto text-xs text-danger [overflow-wrap:anywhere]">{error}</div>}
-      <div className="flex min-h-8 items-center justify-between gap-3">
-        <div className="min-w-0 text-xs" title={selected?.path}>
+      <div className="flex min-h-8 items-center justify-between gap-2 max-[380px]:flex-col max-[380px]:items-stretch">
+        <div className="min-w-0 text-xs max-[380px]:min-h-8" title={selected?.path}>
           {selected && <>
             <strong className="block truncate">{selected.branch || selected.project}</strong>
             <code dir="rtl" className="block truncate text-left text-meta text-secondary"><bdi>{displayPath(selected.path)}</bdi></code>
           </>}
         </div>
-        <Button size="sm" variant="ink" disabled={!selected || pending} onClick={async () => {
-          if (selected && await onConfirm(selected)) onOpenChange(false);
-        }}>{t("recoveryConfirmWorkspace")}</Button>
+        <div className="flex shrink-0 justify-end gap-2">
+          <Button size="sm" variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>
+            {t("recoveryCancel")}
+          </Button>
+          <Button size="sm" variant="ink" disabled={!selected || pending} onClick={async () => {
+            if (selected && await onConfirm(selected)) onOpenChange(false);
+          }}>{t("recoveryConfirmWorkspace")}</Button>
+        </div>
       </div>
     </footer>
   </Dialog>;
