@@ -4,7 +4,6 @@ import type { ToolCallUpdate, RequestPermissionRequest } from "../acp/protocol/c
 import { mountedDefinitions } from "../../mcp/mcp-session-registry.ts";
 
 export const executionModes: readonly RuntimeMode[] = ["approval-required", "full-access"];
-const ordinaryToolKinds = new Set(["read", "edit", "delete", "move", "search", "execute", "think", "fetch"]);
 
 function record(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === "object" && !Array.isArray(value)
@@ -48,10 +47,6 @@ export function permissionDisposition(
   const result = (disposition: "allow" | "ask" | "deny", reason: string) => ({ ...decide(disposition, reason), mountMatch });
   if (mountMatch !== "not_mcp" && mountMatch !== "matched") return result("ask", "unverified_mcp_identity");
   if (policy.runtimeMode !== "full-access") return result("ask", "runtime_requires_approval");
-  const ordinary = mountMatch === "matched"
-    ? tool.kind == null || tool.kind === "other" || tool.kind === "execute"
-    : tool.kind != null && ordinaryToolKinds.has(tool.kind);
-  if (!ordinary) return result("ask", "unknown_tool_kind");
   const choices = request.options.filter(option => option.kind === "allow_once");
   if (choices.length !== 1 || !choices[0]?.optionId.trim() ||
       request.options.filter(option => option.optionId === choices[0]?.optionId).length !== 1)

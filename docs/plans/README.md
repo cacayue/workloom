@@ -9,7 +9,7 @@
 - [添加项目与输入候选 · V1](2027-01-01-palette/PLAN.md) · [设计工作项](../work/palette-design.md)
 - [子代理会话读取链路精简 · V2](2027-01-01-member-reading/PLAN.md) · [独立验收](2027-01-01-member-reading/PLAN.md#独立验收) · [规划工作项](../work/member-reading-plan.md)
 - [对话选文引用与批注 · 方案 A](2027-01-01-selection-citation/PLAN.md) · [P0 先清理旧引用](2027-01-01-selection-citation/PLAN.md#p0-先清理旧引用) · [规划工作项](../work/selection-citation-plan.md)
-- [父子代理运行权限与统一菜单](2027-01-01-permissions/PLAN.md) · [实施顺序](2027-01-01-permissions/PLAN.md#实施顺序) · [规划工作项](../work/unified-permissions-plan.md) · [普通评审方案 A](../work/delegation-review-mode.md)
+- [父子代理运行权限与统一菜单](2027-01-01-permissions/PLAN.md) · [实施顺序](2027-01-01-permissions/PLAN.md#实施顺序) · [规划工作项](../work/unified-permissions-plan.md) · [权限执行统一清理](../work/unify-permission-execution.md) · [普通评审方案 A（已被统一清理取代）](../work/delegation-review-mode.md)
 - [会话任务进度统一重构](2027-01-01-task-progress/PLAN.md) · [先清理再开发](2027-01-01-task-progress/PLAN.md#交付顺序) · [规划工作项](../work/task-progress-plan.md)
 - [消息受理与执行分离 · 方案 B](2027-01-01-launch-admission/PLAN.md) · [工作项](../work/launch-stage-timing.md)
 - [全应用异常反馈与恢复 · V2.9](2027-01-01-unified-feedback/PLAN.md) · [场景矩阵](2027-01-01-unified-feedback/PLAN.md#05-场景矩阵与验收读回) · [规划工作项](../work/unified-feedback-plan.md)
