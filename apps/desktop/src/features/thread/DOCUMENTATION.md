@@ -32,6 +32,8 @@ recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.t
 
 [threads](api.ts) 调用共享 oRPC 契约。[useThreadStream](use-thread-stream.ts) 将增量与热流写入线程缓存，并在终帧后按 Host 消息 ID 从本地快照接续正文。普通启动直接进入草稿；显式打开会话才读取最近 24 轮，不做悬停预取。离开会话后按最近访问顺序保留最多 12 份快照，正文按 UTF-16 估算不超过 8 MiB；超大在读页完整展示，最后一个订阅者离开后驱逐。
 
+[打开线程](thread-admission.ts)先复核访问权，再[提前订阅](opening-stream.ts)，与正文挂载并行。挂载前最多暂存 64 帧；超限关闭后由视图从原游标重订，不跳过事件。Host 最近页从 SQLite 读取，当前尝试的未完成消息可用同标识、更高版本的实时正文补齐。客户端重同步遵循同一规则，不从正文恢复审批权限。页面重载依赖 Host，未写入本地的增量在 Host 退出后不能保证恢复。
+
 ## 归档后如何找回原线程
 
 [线程索引](thread-index.ts)保留 Host 索引流中的归档摘要，供顶栏按 ID 显示项目和标题。常规列表和分支查询只使用非归档项。[侧栏](../../components/workbench/thread-sidebar.tsx)在搜索或「已归档对话」筛选下单列匹配结果，打开不修改归档状态。归档前缓存的快照与归档索引同时间戳时按只读显示。

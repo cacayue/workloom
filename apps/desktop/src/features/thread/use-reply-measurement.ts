@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
+import { observeOpenReply } from "./open-timing";
 import { renderReply } from "@/api/send-measurement";
 
 export type ReplyIdentity = { runId: string; inputId: string; delivery: "stream" | "snapshot" | undefined };
@@ -11,12 +12,16 @@ export function useReplyMeasurement(threadId: string, reply: ReplyIdentity | und
   const inputId = reply?.inputId;
   const runId = reply?.runId;
   const delivery = reply?.delivery;
-  const hasText = !!delivery && /\S/.test(text);
+  const hasText = (!!delivery || import.meta.env.DEV) && /\S/.test(text);
   useLayoutEffect(() => {
     const element = body.current;
-    if (!element || !inputId || !runId || !delivery || !hasText) return;
-    const visible = renderReply(threadId, inputId, runId, delivery);
-    if (visible && !collapsed) return watchExposure(element, visible);
+    if (!element || !inputId || !runId || !hasText) return;
+    const visible = delivery && renderReply(threadId, inputId, runId, delivery);
+    const opened = observeOpenReply(threadId, runId);
+    if ((visible || opened) && !collapsed) return watchExposure(element, () => {
+      visible?.();
+      opened?.();
+    });
   }, [threadId, inputId, runId, delivery, collapsed, hasText]);
   return body;
 }

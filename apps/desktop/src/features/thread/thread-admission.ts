@@ -1,3 +1,5 @@
+import { prepareStream } from "./opening-stream";
+import { markOpen, startOpenTiming, targetReply } from "./open-timing";
 import type { ThreadSnapshotWithHistory } from "@workloom/contracts";
 import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 import { ApiClientError, openThreadPage } from "@/api/orpc-client";
@@ -13,6 +15,7 @@ type Opening = {
   result: ReturnType<typeof threads.snapshot>;
   authorized?: ThreadSnapshotWithHistory;
   claimed?: boolean;
+  stream?: ReturnType<typeof prepareStream>;
 };
 let opening: Opening | undefined;
 
@@ -24,6 +27,7 @@ export function hasThreadGrant(id: string | undefined, snapshot: ThreadSnapshotW
 export function takeThreadGrant(id: string) {
   if (opening?.id !== id) return;
   const grant = hasThreadGrant(id, getView(id)?.snapshot) ? opening : undefined;
+  if (!grant) opening.controller.abort();
   opening = undefined;
   return grant;
 }
@@ -80,7 +84,10 @@ export function useThreadAdmission(id: string | undefined) {
           setState({ id, ready: false, error: { cause: new Error("Thread read superseded") } });
           return;
         }
-        if (initial) initial.authorized = value;
+        if (initial) {
+          initial.authorized = value;
+          initial.stream ??= prepareStream(id, value.throughSeq, initial.controller.signal);
+        }
         if (value !== cached) {
           snapshotReceived(value);
           putView({ snapshot: value, delegationSeq: 1 });
@@ -105,13 +112,23 @@ export function useThreadAdmission(id: string | undefined) {
 export function beginThreadOpen(id: string | undefined, navigate: () => Promise<void> | undefined, onRemoved?: () => void) {
   opening?.controller.abort();
   opening = undefined;
+  const cached = id ? getView(id) : undefined;
+  startOpenTiming(id, !!cached);
   if (!id) return navigate();
-  const cached = getView(id);
   if (cached?.seeded || cached?.settling) return navigate();
   const controller = new AbortController();
-  const result = checkedHistory(id, controller.signal, cached
-    ? cached.snapshot
-    : openThreadPage(id, HISTORY_PAGE, controller.signal));
+  const page = cached ? cached.snapshot : openThreadPage(id, HISTORY_PAGE, controller.signal);
+  if (import.meta.env.DEV && page instanceof Promise) {
+    void page.then(() => {
+      if (!controller.signal.aborted) markOpen(id, "snapshot");
+    }, () => {});
+  }
+  const result = checkedHistory(id, controller.signal, page);
+  if (import.meta.env.DEV) void result.then(value => {
+    if (controller.signal.aborted) return;
+    markOpen(id, "access");
+    targetReply(id, value.thread.activeRun?.runId ?? value.runs.at(-1)?.id);
+  }, () => {});
   const request: Opening = { id, controller, result };
   opening = request;
   const unsubscribe = onViewCleared(id, () => controller.abort());
@@ -138,6 +155,7 @@ export function beginThreadOpen(id: string | undefined, navigate: () => Promise<
   void result.then(snapshot => {
     if (opening !== request || controller.signal.aborted) return release();
     request.authorized = snapshot;
+    request.stream = prepareStream(id, snapshot.throughSeq, controller.signal);
     commit();
   }, () => {
     if (opening !== request) return release();

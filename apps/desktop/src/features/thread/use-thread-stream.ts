@@ -1,9 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { decodeSseFrame } from "@/api/decode-sse-frame";
+import { openStream } from "./opening-stream";
+import { markOpen } from "./open-timing";
 import { receiveFrame, liveReceived, replayReceived, snapshotReceived } from "@/api/send-measurement";
-import { appendConnectionId, classifyDecodeFailure, classifySnapshotStatus, createStreamDiagnostic, newDiagnosticId } from "@/api/session-diagnostics";
+import { classifyDecodeFailure, classifySnapshotStatus, createStreamDiagnostic } from "@/api/session-diagnostics";
 import { useCallback, useEffect, useEffectEvent, useState, useRef } from "react";
-import { CITATION_VERSION, THREAD_STREAM_PATH, threadStreamEventSchema, type BoardView, type ThreadLiveSnapshot, type ThreadSnapshotWithHistory, type ThreadStreamEvent } from "@workloom/contracts";
+import { withCurrentReply, threadStreamEventSchema, type BoardView, type ThreadLiveSnapshot, type ThreadSnapshotWithHistory, type ThreadStreamEvent } from "@workloom/contracts";
 import { ThreadAccessRecheckError, checkedHistory, onHistoryDenied, threads } from "./api";
 import { hasThreadGrant, takeThreadGrant } from "./thread-admission";
 import { settleThreadInputFromSnapshot } from "./draft-store";
@@ -101,7 +103,7 @@ export function useThreadStream(id: string | undefined, active: boolean, memberG
     const signal = controller.signal;
     const current = () => getView(id);
     // Board bodies never enter the reusable thread cache or the durable event stream.
-    const diag = createStreamDiagnostic(id);
+    const diag = initial?.stream?.diag ?? createStreamDiagnostic(id);
     const session: {
       generation: number;
       connectionId?: string | undefined;
@@ -236,7 +238,7 @@ export function useThreadStream(id: string | undefined, active: boolean, memberG
         }
         const mergedSnapshot = applyThreadSnapshotExecutionOutcomes(previous, value);
         putView({
-          snapshot: mergedSnapshot.snapshot,
+          snapshot: withCurrentReply(mergedSnapshot.snapshot, previous?.live),
           ...(mergedSnapshot.outcomeWatermarks && { outcomeWatermarks: mergedSnapshot.outcomeWatermarks }),
           outcomeEpoch: mergedSnapshot.outcomeEpoch,
           delegationSeq: (previous?.delegationSeq ?? 0) + 1,
@@ -290,16 +292,12 @@ export function useThreadStream(id: string | undefined, active: boolean, memberG
     function connect() {
       const cached = current();
       if (!cached || signal.aborted) return;
-      const connectionId = newDiagnosticId();
+      const early = initial?.stream?.claim(cached.snapshot.throughSeq);
+      if (initial) delete initial.stream;
+      const { stream, connectionId } = early ?? openStream(id!, cached.snapshot.throughSeq, diag);
       session.connectionId = connectionId;
-      const url = appendConnectionId(
-        `${THREAD_STREAM_PATH.replace(":threadId", encodeURIComponent(id!))}?afterSeq=${cached.snapshot.throughSeq}&citationVersion=${CITATION_VERSION}`,
-        connectionId,
-      );
-      const stream = new EventSource(url);
       const streamGeneration = session.generation;
       session.source = stream;
-      diag.open(connectionId, cached.snapshot.throughSeq);
       stream.onerror = () => {
         if (signal.aborted || session.source !== stream) return;
         diag.failure(connectionId, { reason: "stream_error" });
@@ -333,6 +331,12 @@ export function useThreadStream(id: string | undefined, active: boolean, memberG
           setError({ cause }); void read(); return;
         }
         if ("threadId" in event && event.threadId !== id || event.type === "live.snapshot" && event.snapshot && event.snapshot.threadId !== id) return;
+        if (import.meta.env.DEV) {
+          if (event.type === "sync.ready" || event.type === "sync.resync_required" || event.type === "live.snapshot")
+            markOpen(id!, event.type, true, connectionId);
+          if ((event.type === "live.snapshot" && event.snapshot?.streamingMessages.some(m => m.text.trim())) ||
+              (event.type === "live.message" && event.message.text.trim())) markOpen(id!, "live.text", false, connectionId);
+        }
         receiveFrame(event);
         const activeRunId = previous.snapshot.thread.activeRun?.runId;
         const incomingRunId = event.type === "live.snapshot" ? event.snapshot?.runId : "runId" in event ? event.runId : undefined;
@@ -498,6 +502,7 @@ export function useThreadStream(id: string | undefined, active: boolean, memberG
         }
       };
       for (const schema of threadStreamEventSchema.options) stream.addEventListener(schema.shape.type.value, receive);
+      if (early) for (const frame of early.frames.splice(0)) receive(frame);
     }
     refreshRef.current = (threadId, force) => {
       if (id === threadId && (force || current()?.settling || !current())) {

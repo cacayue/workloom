@@ -39,9 +39,13 @@ export class LiveStreamHub {
     if (!set.size) this.listeners.delete(threadId);
   }
 
+  current(threadId: string) {
+    return this.turns.get(threadId)?.snapshot;
+  }
+
   subscribe(threadId: string, listener: Listener) {
     const set = this.listeners.get(threadId) ?? new Set<Listener>();
-    listener({ type: "live.snapshot", snapshot: this.turns.get(threadId)?.snapshot ?? null });
+    listener({ type: "live.snapshot", snapshot: this.current(threadId) ?? null });
     if (!this.turns.has(threadId)) for (const notice of this.notices.get(threadId) ?? []) listener({ type: "live.notice", threadId, notice });
     this.listeners.set(threadId, set);
     set.add(listener);

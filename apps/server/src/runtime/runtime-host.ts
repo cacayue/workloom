@@ -43,6 +43,7 @@ import {
   extractExecutionRefsFromFragments,
   extractThreadRefsFromFragments,
   isRuntimeModeAbove,
+  withCurrentReply,
   normalizeModelSelection,
   toExecutionMentionRef,
 } from "@workloom/contracts";
@@ -1907,6 +1908,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
             for (const peer of allowed) {
               if (invalidated.has(peer) || !currentLocalRead(peer)) allowed.delete(peer);
             }
+            if (window && window.offset === undefined) result = withCurrentReply(result, liveHub.current(id));
             result = projectBranchLinks(result, peer => allowed.has(peer), workspaceStore.hasSourceRun);
             if (followUpCommandId && result.thread.parentThreadId) {
               // Only a receipt for this authorized child proves admission, not delivery.
