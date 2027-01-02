@@ -1435,6 +1435,11 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         await authorizeLocalRead(threadId);
         if (control) {
           await allowed();
+          if (control.action === "stopForFinish") {
+            const snapshot = readStore.snapshot(threadId);
+            if (!snapshot || snapshot.thread.readOnly || snapshot.thread.activeRun ||
+              snapshot.throughSeq !== control.expectedThroughSeq) throw new RuntimeError("Thread:LifecycleConflict");
+          }
           await jobs.control(threadId, control, allowed);
         }
         try {

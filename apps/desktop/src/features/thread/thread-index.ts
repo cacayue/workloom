@@ -93,6 +93,7 @@ export interface ThreadLifecycleError {
   readonly action: Lifecycle;
   readonly error: unknown;
   readonly beforeWrite?: boolean;
+  readonly throughSeq?: number;
 }
 // Keep membership, permissions and lifecycle from the index. A location hint
 // from a previous checkout is not a fallback for the new one.
@@ -372,7 +373,7 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
     });
   }
 
-  async function runLifecycle(id: string, action: Lifecycle) {
+  async function runLifecycle(id: string, action: Lifecycle, confirmedSeq?: number) {
     const pending = pendingLifecycle.current;
     const row = listedThreads?.find(item => item.id === id);
     if (!row || pending.has(id)) return;
@@ -401,6 +402,9 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
         if (thread.archivedAt !== row.archivedAt || thread.settledAt !== row.settledAt) {
           mergeCommandThread(thread, "lifecycle");
           return;
+        }
+        if (confirmedSeq !== undefined && throughSeq !== confirmedSeq) {
+          throw new ApiClientError({ code: RUNTIME_ERROR_CODES.ThreadLifecycleConflict, message: "Conversation changed" }, 409);
         }
         const guard: LifecycleGuard = { threadId: id, action, commandId: crypto.randomUUID(),
           createdAt: row.createdAt, expectedThroughSeq: throughSeq };
@@ -449,7 +453,7 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
             }
             refreshList();
           }
-          if (listed.current.get(id)?.createdAt === guard.createdAt) setLifecycleErrors(prev => ({ ...prev, [id]: { threadId: id, action, error } }));
+          if (listed.current.get(id)?.createdAt === guard.createdAt) setLifecycleErrors(prev => ({ ...prev, [id]: { threadId: id, action, error, throughSeq } }));
         }
       });
     } catch (error) {
@@ -463,8 +467,8 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
     }
   }
 
-  async function changeLifecycle(id: string, action: Exclude<Lifecycle, "delete">) {
-    const result = await runLifecycle(id, action);
+  async function changeLifecycle(id: string, action: Exclude<Lifecycle, "delete">, confirmedSeq?: number) {
+    const result = await runLifecycle(id, action, confirmedSeq);
     return typeof result === "object" ? result : undefined;
   }
 
@@ -519,10 +523,10 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
     projectList, projectsById, projectLabel, projectHints, projectsWaiting,
     recordPromotion,
     seedThreadIfAbsent, mergeCommandThread,
-    archive: (id: string) => changeLifecycle(id, "archive"),
+    archive: (id: string, confirmedSeq?: number) => changeLifecycle(id, "archive", confirmedSeq),
     restore: (id: string) => changeLifecycle(id, "restore"),
     deleteThread,
-    settle: (id: string) => changeLifecycle(id, "settle"),
+    settle: (id: string, confirmedSeq?: number) => changeLifecycle(id, "settle", confirmedSeq),
     unsettle: (id: string) => changeLifecycle(id, "unsettle"),
     settlingIds,
     lifecycleErrors, clearLifecycleError, refreshList, lifecycleGuards, checkLifecycle,

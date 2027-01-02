@@ -1,3 +1,4 @@
+import { useJobStatusLabels } from "./job-status-labels";
 import { useTranslation } from "react-i18next";
 import { Activity, ArrowLeft, ChevronRight, CircleAlert, CircleCheck, FileClock, LoaderCircle, Terminal, X } from "lucide-react";
 import { type ComponentProps, type ReactNode, useLayoutEffect, useRef, useState } from "react";
@@ -25,7 +26,7 @@ export function BackgroundJobs(props: Props) {
 
 function ThreadJobs({ threadId, jobs, refresh, execute, snapshots, snapshot, live, deleted, renderConversation, ...workbench }: Props) {
   const { t } = useTranslation("workbench");
-  const labels = { completed: t("jobsCompleted"), ready: t("jobsReady"), running: t("jobsRunning"), failed: t("jobsFailed"), stopped: t("jobsStopped"), unknown: t("jobsUnknown"), starting: t("jobsStarting") };
+  const labels = useJobStatusLabels();
   const [page, setPage] = useState<"list" | "log" | "live" | "snapshot" | null>(null);
   const [id, select] = useState("");
   const [confirmation, confirm] = useState<Action | null>(null);
